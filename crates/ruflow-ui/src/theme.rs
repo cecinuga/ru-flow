@@ -165,6 +165,13 @@ pub fn apply(ctx: &Context, dark: bool) {
     let theme = if dark { Theme::Dark } else { Theme::Light };
     ctx.set_theme(theme);
     ctx.set_visuals_of(theme, v);
+    // Ask the window frame to match: the title bar (Windows, macOS, and the
+    // client-side Adwaita bar on GNOME/Wayland) follows the app's theme.
+    ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(if dark {
+        egui::SystemTheme::Dark
+    } else {
+        egui::SystemTheme::Light
+    }));
     ctx.all_styles_mut(|s| {
         s.text_styles = [
             (

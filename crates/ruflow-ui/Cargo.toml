@@ -16,3 +16,10 @@ eframe = { version = "0.38", default-features = false, features = ["glow", "x11"
 egui_extras = { version = "0.38", default-features = false, features = ["image"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 egui_plot = "0.39"
+
+# Linux: when the compositor leaves window decorations to the app (GNOME on
+# Wayland), draw a real Adwaita title bar (title, buttons, double-click to
+# maximize) instead of winit's bare fallback frame, which ignores double-clicks.
+# Same winit that eframe already uses; this only switches on one more feature.
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["wayland-csd-adwaita"] }

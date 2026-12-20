@@ -818,6 +818,13 @@ impl eframe::App for App {
         {
             self.go_back();
         }
+        // Double-clicking the title bar maximizes/restores: that's the window
+        // frame's job (the OS, the window manager, or winit's Adwaita bar on
+        // GNOME/Wayland). F11 goes truly fullscreen, hiding the title bar too.
+        if ctx.input(|i| i.key_pressed(egui::Key::F11)) {
+            let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!fullscreen));
+        }
         let p = theme::palette(&ctx);
         egui::Panel::left("sidebar")
             .exact_size(204.0)
