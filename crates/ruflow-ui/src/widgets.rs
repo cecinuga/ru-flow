@@ -1,7 +1,10 @@
 //! Small reusable widgets that give egui the MLflow look (cards, chips, badges...).
 
 use crate::theme::{palette, Palette};
-use egui::{Color32, CornerRadius, Frame, Margin, Response, RichText, Sense, Stroke, Ui, Vec2};
+use egui::text::{LayoutJob, TextFormat, TextWrapping};
+use egui::{
+    Color32, CornerRadius, FontId, Frame, Margin, Response, RichText, Sense, Stroke, Ui, Vec2,
+};
 
 pub fn pal(ui: &Ui) -> Palette {
     palette(ui.ctx())
@@ -19,31 +22,80 @@ pub fn boxed<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
-pub fn chip(ui: &mut Ui, text: impl Into<String>) -> Response {
+/// Widest a chip may get; longer text is cut with "…" and shown in full on hover.
+/// Narrower inline (table cells), so a second chip still has room next to it.
+const CHIP_MAX_W: f32 = 280.0;
+const CHIP_MAX_W_INLINE: f32 = 180.0;
+const CHIP_FONT: f32 = 12.5;
+
+/// Paint `job` as one rounded, single-line chip.
+///
+/// Why not a `Frame` with labels inside (what this used to be)? In a
+/// `horizontal_wrapped` row, egui lets a *label* wrap into whatever space is
+/// left on the current line, so a chip near the right edge got squeezed into a
+/// one-character-wide column, and long tags became multi-line blocks. Here the
+/// text is laid out first (one row, elided at a max width), its size is known,
+/// and the chip is allocated as one fixed-size widget: the wrapping layout then
+/// moves the *whole chip* to the next line when it doesn't fit.
+fn chip_job(ui: &mut Ui, mut job: LayoutJob, full_text: &str) -> Response {
     let p = pal(ui);
-    Frame::new()
-        .fill(p.chip_bg)
-        .corner_radius(CornerRadius::same(4))
-        .inner_margin(Margin::symmetric(5, 1))
-        .show(ui, |ui| ui.label(RichText::new(text.into()).size(12.5)))
-        .response
+    let pad = Vec2::new(6.0, 2.0);
+    // In a wrapping row the chip may use the full row width (it will move to a
+    // new line); elsewhere (e.g. a table cell) only what's left on this line.
+    let room = if ui.layout().main_wrap {
+        ui.max_rect().width().min(CHIP_MAX_W)
+    } else {
+        ui.available_width().min(CHIP_MAX_W_INLINE)
+    };
+    job.wrap = TextWrapping {
+        max_width: (room - 2.0 * pad.x).max(24.0),
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
+    let galley = ui.painter().layout_job(job);
+    let elided = galley.elided;
+    let (rect, resp) = ui.allocate_exact_size(galley.size() + 2.0 * pad, Sense::click());
+    if ui.is_rect_visible(rect) {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(4), p.chip_bg);
+        ui.painter().galley(rect.min + pad, galley, p.text);
+    }
+    if elided {
+        resp.on_hover_text(full_text)
+    } else {
+        resp
+    }
 }
 
-/// `key: value` tag chip with the key in bold, like MLflow's tag lists.
+fn chip_format(color: Color32) -> TextFormat {
+    TextFormat {
+        font_id: FontId::proportional(CHIP_FONT),
+        color,
+        valign: egui::Align::Center,
+        ..Default::default()
+    }
+}
+
+pub fn chip(ui: &mut Ui, text: impl Into<String>) -> Response {
+    let text = text.into();
+    let mut job = LayoutJob::default();
+    job.append(&text, 0.0, chip_format(pal(ui).text));
+    chip_job(ui, job, &text)
+}
+
+/// `key: value` tag chip (MLflow's `KeyValueTag`): the key stands out, the
+/// value is dimmer; one line, cut with "…" when too long (full text on hover).
 pub fn kv_chip(ui: &mut Ui, k: &str, v: &str) -> Response {
     let p = pal(ui);
-    Frame::new()
-        .fill(p.chip_bg)
-        .corner_radius(CornerRadius::same(4))
-        .inner_margin(Margin::symmetric(5, 1))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            ui.label(RichText::new(k).strong().size(12.5));
-            if !v.is_empty() {
-                ui.label(RichText::new(format!(": {v}")).size(12.5));
-            }
-        })
-        .response
+    let mut job = LayoutJob::default();
+    job.append(k, 0.0, chip_format(p.text));
+    if v.is_empty() {
+        return chip_job(ui, job, k);
+    }
+    job.append(": ", 0.0, chip_format(p.text_secondary));
+    job.append(v, 0.0, chip_format(p.text_secondary));
+    chip_job(ui, job, &format!("{k}: {v}"))
 }
 
 pub fn alias_chip(ui: &mut Ui, alias: &str) -> Response {
