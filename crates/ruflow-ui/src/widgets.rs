@@ -172,7 +172,21 @@ pub fn status_text(status: &str) -> &'static str {
     }
 }
 
-/// Search box with a magnifier glyph. Returns true when Enter was pressed or it was cleared.
+/// How long typing has to pause before a search-as-you-type query fires.
+const SEARCH_DEBOUNCE_S: f64 = 0.15;
+
+/// Search box with a magnifier glyph that searches as you type.
+///
+/// Returns true when the caller should run the search: typing paused for
+/// [`SEARCH_DEBOUNCE_S`] (so from the first letter on), Enter was pressed, or
+/// the box was cleared.
+///
+/// Why debounce: firing a query on *every* keystroke wastes work on results
+/// nobody will see (typing "resnet" would run 6 searches). Instead each
+/// keystroke pushes a deadline forward, and the search runs once the user
+/// pauses. In immediate mode there's no timer object: the deadline sits in
+/// egui's per-widget memory, and `request_repaint_after` makes sure a frame is
+/// drawn when it's due (the app otherwise only redraws on input).
 pub fn search_box(ui: &mut Ui, text: &mut String, hint: &str, width: f32) -> bool {
     let r = ui.add(
         egui::TextEdit::singleline(text)
@@ -180,8 +194,67 @@ pub fn search_box(ui: &mut Ui, text: &mut String, hint: &str, width: f32) -> boo
             .desired_width(width)
             .margin(Margin::symmetric(8, 5)),
     );
-    (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-        || (r.changed() && text.is_empty())
+    let due_id = r.id.with("search-due");
+    let now = ui.input(|i| i.time);
+    let fire_now = (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+        || (r.changed() && text.is_empty());
+    if fire_now {
+        ui.data_mut(|d| d.remove_temp::<f64>(due_id));
+        return true;
+    }
+    if r.changed() {
+        ui.data_mut(|d| d.insert_temp(due_id, now + SEARCH_DEBOUNCE_S));
+    }
+    match ui.data(|d| d.get_temp::<f64>(due_id)) {
+        Some(due) if now >= due => {
+            ui.data_mut(|d| d.remove_temp::<f64>(due_id));
+            true
+        }
+        Some(due) => {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f64(due - now));
+            false
+        }
+        None => false,
+    }
+}
+
+/// Did this frame's search come from pressing Enter (vs. a pause in typing)?
+pub fn search_submitted(ui: &Ui) -> bool {
+    ui.input(|i| i.key_pressed(egui::Key::Enter))
+}
+
+/// Turn search-box text into a filter the way MLflow's quick search does:
+/// * empty -> no filter;
+/// * plain words (no operator or SQL keyword) -> `<name_key> ILIKE '%words%'`,
+///   a case-insensitive "name contains" match;
+/// * otherwise it's a filter expression, used as is once `valid` accepts it.
+///
+/// Returns `None` while an expression is still incomplete (`metrics.rmse <`),
+/// so search-as-you-type keeps the last results instead of flashing an error.
+pub fn quick_filter(text: &str, name_key: &str, valid: impl Fn(&str) -> bool) -> Option<String> {
+    let t = text.trim();
+    if t.is_empty() {
+        Some(String::new())
+    } else if !looks_like_filter(t) {
+        let lit = t.replace('\\', "\\\\").replace('\'', "\\'");
+        Some(format!("{name_key} ILIKE '%{lit}%'"))
+    } else if valid(t) {
+        Some(t.to_string())
+    } else {
+        None
+    }
+}
+
+/// Same test MLflow's UI uses to tell a filter expression from plain text:
+/// a comparison operator, or one of the LIKE/ILIKE/IN/IS keywords as a word.
+fn looks_like_filter(t: &str) -> bool {
+    t.contains(['=', '<', '>', '!'])
+        || t.split(|c: char| !c.is_alphanumeric()).any(|w| {
+            ["like", "ilike", "in", "is"]
+                .iter()
+                .any(|k| w.eq_ignore_ascii_case(k))
+        })
 }
 
 /// "Section (N)" heading.
@@ -325,7 +398,31 @@ pub fn fmt_value(v: f64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::fmt_value;
+    use super::{fmt_value, quick_filter};
+
+    #[test]
+    fn quick_filter_turns_plain_text_into_a_name_search() {
+        let ok = |_: &str| true;
+        let never = |_: &str| false;
+        assert_eq!(quick_filter("  ", "name", never).as_deref(), Some(""));
+        assert_eq!(
+            quick_filter("res", "attributes.run_name", never).as_deref(),
+            Some("attributes.run_name ILIKE '%res%'")
+        );
+        assert_eq!(
+            quick_filter("it's", "name", never).as_deref(),
+            Some("name ILIKE '%it\\'s%'")
+        );
+        // filter syntax: used once valid, held back while incomplete
+        assert_eq!(
+            quick_filter("metrics.rmse < 1", "name", ok).as_deref(),
+            Some("metrics.rmse < 1")
+        );
+        assert_eq!(quick_filter("metrics.rmse <", "name", never), None);
+        assert_eq!(quick_filter("name ilike 'a%'", "name", never), None);
+        // "in"/"is" only count as whole words, not inside names like "inception"
+        assert!(quick_filter("inception", "name", never).is_some());
+    }
 
     #[test]
     fn values_print_like_javascript() {

@@ -30,10 +30,18 @@ pub fn enter(app: &mut App, exp: &str) {
     fetch(app);
 }
 
+/// Plain text searches trace names; anything else is a filter expression
+/// (checked for syntax here, the server validates the keys).
+fn quick(text: &str) -> Option<String> {
+    w::quick_filter(text, "trace.name", |f| {
+        ruflow_core::search::parse_raw(f).is_ok()
+    })
+}
+
 fn fetch(app: &mut App) {
     let req = SearchTraces {
         experiment_ids: vec![app.traces.exp.clone()],
-        filter: app.traces.filter.trim().to_string(),
+        filter: quick(&app.traces.filter).unwrap_or_else(|| app.traces.filter.trim().to_string()),
         max_results: Some(100),
         order_by: vec!["timestamp_ms DESC".into()],
         page_token: None,
@@ -184,11 +192,11 @@ pub fn ui(app: &mut App, ui: &mut Ui, exp: &str) {
         if w::search_box(
             ui,
             &mut app.traces.filter,
-            "Search traces: tags.key = 'value', trace.status = 'ERROR'",
+            "Search by name, or tags.key = 'value', trace.status = 'ERROR'",
             420.0,
-        ) {
-            app.traces.list = Loadable::Loading;
-            fetch(app);
+        ) && (w::search_submitted(ui) || quick(&app.traces.filter).is_some())
+        {
+            app.reload();
         }
         if ui.button("⟳ Refresh").clicked() {
             fetch(app);

@@ -184,7 +184,7 @@ pub fn list_ui(app: &mut App, ui: &mut Ui, prompts: bool) {
         },
         320.0,
     ) {
-        enter_list(app, prompts);
+        app.reload();
     }
     ui.add_space(8.0);
     let Some(list) = app.registry.list.show(ui, "models") else {
