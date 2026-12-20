@@ -146,7 +146,7 @@ text/JSON/image preview); compare runs (parallel coordinates, scatter, box plot,
 diff tables); logged models; traces with span tree, timeline and
 inputs/outputs; model registry, model and version pages (aliases, stages,
 schema from the `MLmodel` signature), prompts; GenAI/Model-training sidebar modes;
-light and dark theme.
+dark (default) and light theme (`RUFLOW_THEME=light` starts in light mode).
 
 **Deliberate improvements:** `search_model_versions` and registered-model
 `latest_versions` return their aliases (MLflow leaves that list empty there);

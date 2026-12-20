@@ -1,7 +1,7 @@
 //! Colors, fonts and spacing modelled on MLflow's design system (Databricks "Du Bois").
 
 use egui::{
-    Color32, Context, CornerRadius, FontFamily, FontId, Margin, Stroke, TextStyle, Visuals,
+    Color32, Context, CornerRadius, FontFamily, FontId, Margin, Stroke, TextStyle, Theme, Visuals,
 };
 
 const fn hex(c: u32) -> Color32 {
@@ -159,7 +159,12 @@ pub fn apply(ctx: &Context, dark: bool) {
     v.widgets.active.weak_bg_fill = p.nav_selected_bg;
     v.widgets.active.bg_stroke = Stroke::new(1.0, p.primary_hover);
     v.widgets.open.weak_bg_fill = p.nav_selected_bg;
-    ctx.set_visuals(v);
+    // Pin egui's theme to ours. With the default "follow the system" preference,
+    // egui keeps one style per OS theme and swaps them when the OS theme changes,
+    // which would replace our palette with egui's stock one mid-session.
+    let theme = if dark { Theme::Dark } else { Theme::Light };
+    ctx.set_theme(theme);
+    ctx.set_visuals_of(theme, v);
     ctx.all_styles_mut(|s| {
         s.text_styles = [
             (
