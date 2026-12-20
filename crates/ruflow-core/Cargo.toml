@@ -1,0 +1,13 @@
+[package]
+name = "ruflow-core"
+description = "Entities, errors, search DSL and store interfaces for ru-flow (Rust MLflow)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+base64.workspace = true
+rand.workspace = true
