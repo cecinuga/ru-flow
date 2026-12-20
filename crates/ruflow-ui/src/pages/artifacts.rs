@@ -31,6 +31,8 @@ pub struct Browser {
     pub selected: Option<String>,
     pub preview: Loadable<Preview>,
     pub bytes: Option<Arc<[u8]>>,
+    /// URI of the image currently held in egui's image cache (freed on switch).
+    pub shown_image: Option<String>,
 }
 
 /// Identity of the browsed source, used to reset state when it changes.
@@ -64,9 +66,12 @@ fn read(c: &ruflow_client::MlflowClient, src: &Source, path: &str) -> ruflow_cor
     }
 }
 
-pub fn reset_if_changed(b: &mut Browser, src: &Source) {
+pub fn reset_if_changed(b: &mut Browser, src: &Source, ctx: &egui::Context) {
     let k = key_of(src);
     if b.source.as_ref() != Some(&k) {
+        if let Some(old) = b.shown_image.take() {
+            ctx.forget_image(&old);
+        }
         *b = Browser {
             source: Some(k),
             ..Default::default()
@@ -149,7 +154,7 @@ fn download_dir() -> std::path::PathBuf {
 }
 
 pub fn ui(app: &mut App, ui: &mut Ui, access: Access, src: Source, uri_label: &str) {
-    reset_if_changed(access(app), &src);
+    reset_if_changed(access(app), &src, ui.ctx());
     if !access(app).tree.contains_key("") {
         load_dir(app, access, &src, "");
     }
@@ -271,14 +276,20 @@ pub fn ui(app: &mut App, ui: &mut Ui, access: Access, src: Source, uri_label: &s
                 }
                 Preview::Image(bytes) => {
                     let bytes = bytes.clone();
+                    // The URI is egui's cache key: make it unique per source so two
+                    // runs' "plot.png" never collide, and drop the previous image.
+                    let src_key = b.source.as_ref().map(|k| k.0.as_str()).unwrap_or("");
+                    let uri = format!("bytes://{src_key}/{sel}");
+                    if b.shown_image.as_deref() != Some(uri.as_str()) {
+                        if let Some(old) = b.shown_image.replace(uri.clone()) {
+                            ui.ctx().forget_image(&old);
+                        }
+                    }
                     egui::ScrollArea::both().show(ui, |ui| {
                         ui.add(
-                            egui::Image::from_bytes(
-                                format!("bytes://{sel}"),
-                                egui::load::Bytes::Shared(bytes),
-                            )
-                            .max_width(ui.available_width())
-                            .fit_to_original_size(1.0),
+                            egui::Image::from_bytes(uri, egui::load::Bytes::Shared(bytes))
+                                .max_width(ui.available_width())
+                                .fit_to_original_size(1.0),
                         );
                     });
                 }

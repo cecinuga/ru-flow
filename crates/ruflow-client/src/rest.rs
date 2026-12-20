@@ -85,6 +85,50 @@ fn req_field<T: DeserializeOwned>(v: &Value, k: &str) -> Result<T> {
     }
 }
 
+/// Pick the proxy for `base` from HTTP(S)_PROXY / ALL_PROXY, honouring NO_PROXY
+/// (like Python `requests`, which is what the mlflow client uses). Loopback
+/// hosts never go through a proxy.
+fn env_proxy(base: &str) -> Option<ureq::Proxy> {
+    let (scheme, rest) = base.split_once("://")?;
+    let authority = rest.split('/').next()?.rsplit('@').next()?;
+    let host = if let Some(v6) = authority.strip_prefix('[') {
+        v6.split(']').next()?
+    } else {
+        authority.split(':').next()?
+    }
+    .to_ascii_lowercase();
+    if no_proxy_matches(
+        &host,
+        &env_any(&["NO_PROXY", "no_proxy"]).unwrap_or_default(),
+    ) {
+        return None;
+    }
+    let keys: &[&str] = if scheme.eq_ignore_ascii_case("https") {
+        &["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]
+    } else {
+        &["HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"]
+    };
+    ureq::Proxy::new(env_any(keys)?).ok()
+}
+
+fn env_any(keys: &[&str]) -> Option<String> {
+    keys.iter()
+        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+}
+
+fn no_proxy_matches(host: &str, no_proxy: &str) -> bool {
+    if host == "localhost" || host == "::1" || host.starts_with("127.") {
+        return true;
+    }
+    no_proxy.split(',').map(str::trim).any(|p| {
+        let p = p
+            .trim_start_matches("*.")
+            .trim_start_matches('.')
+            .to_ascii_lowercase();
+        p == "*" || (!p.is_empty() && (host == p || host.ends_with(&format!(".{p}"))))
+    })
+}
+
 fn next_token(v: &Value) -> Option<String> {
     v.get("next_page_token")
         .and_then(|t| t.as_str())
@@ -107,10 +151,13 @@ impl RestStore {
         } else {
             None
         };
-        let agent = ureq::AgentBuilder::new()
+        let mut builder = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(10))
-            .timeout(Duration::from_secs(120))
-            .build();
+            .timeout(Duration::from_secs(120));
+        if let Some(proxy) = env_proxy(base) {
+            builder = builder.proxy(proxy);
+        }
+        let agent = builder.build();
         RestStore {
             base: base.trim_end_matches('/').to_string(),
             agent,
@@ -969,6 +1016,20 @@ impl RegistryStore for RestStore {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn no_proxy_rules() {
+        use super::no_proxy_matches as m;
+        assert!(m("localhost", ""));
+        assert!(m("127.0.0.1", ""));
+        assert!(m("mlflow.corp.example", ".example"));
+        assert!(m("mlflow.corp.example", "*.corp.example"));
+        assert!(m("pypi.org", "a.com, pypi.org"));
+        assert!(m("anything", "*"));
+        assert!(!m("mlflow.example", "other.example"));
+        assert!(!m("notexample", "example"));
+    }
+
     use super::*;
 
     #[test]

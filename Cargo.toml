@@ -7,7 +7,7 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/cecinuga/ru-flow"
-rust-version = "1.80"
+rust-version = "1.95"
 
 [workspace.dependencies]
 ruflow-core = { path = "crates/ruflow-core" }
@@ -23,7 +23,7 @@ rand = "0.8"
 rusqlite = { version = "0.44", features = ["bundled"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "fs", "io-util"] }
-ureq = { version = "2", default-features = false, features = ["json"] }
+ureq = { version = "2", default-features = false, features = ["json", "tls", "native-certs"] }
 clap = { version = "4", features = ["derive", "env"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 log = "0.4"

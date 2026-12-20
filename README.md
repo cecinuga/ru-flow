@@ -1,1 +1,196 @@
 # ru-flow
+
+**MLflow, rewritten in Rust.** Tracking server, model registry, traces, a native
+desktop UI and a CLI, all in one ~18 MB binary. No Python, no browser, no Node.
+
+ru-flow speaks MLflow's language on both ends:
+
+* **On the wire** it serves the same REST API as `mlflow server` 3.18.2, so the
+  official Python client (`mlflow.start_run()`, `mlflow.log_metric()`,
+  `MlflowClient`, tracing, OTLP export...) works against it unchanged.
+* **On disk** it uses MLflow's exact SQLite schema, so an `mlflow.db` written by
+  Python MLflow opens in ru-flow and vice versa. You can switch back and forth.
+
+| Runs table | Run charts |
+|---|---|
+| ![runs](docs/screenshots/02-runs-table.png) | ![charts](docs/screenshots/03-runs-chart.png) |
+| **Run page** | **Compare runs** |
+| ![run](docs/screenshots/04-run-overview.png) | ![compare](docs/screenshots/07-compare.png) |
+| **Traces** | **Dark mode** |
+| ![traces](docs/screenshots/09-traces.png) | ![dark](docs/screenshots/13-dark-run.png) |
+
+## Why
+
+Same features, a fraction of the machine. Measured in the same container with the
+same workload (10 runs x 20 params x 5,000 metric points written with `log_batch`,
+then 50 `search_runs` + 50 `get_metric_history`), driven by the **Python mlflow
+client** against both servers. Memory is PSS summed over the whole process tree.
+
+| | MLflow 3.18.2 (default) | MLflow, job runner off | MLflow, job runner off, `--workers 1` | **ru-flow** |
+|---|---|---|---|---|
+| Processes | 16 | 7 | 2 | **1** |
+| Memory at idle | 2,416 MB | 920 MB | 367 MB | **8 MB** |
+| Peak memory under load | 2,438 MB | 933 MB | 377 MB | **12 MB** |
+| Startup until `/health` answers | 10.4 s | 4.6 s | 4.3 s | **0.06 s** |
+| Server CPU time for the workload | 5.1 s | 5.2 s | 4.7 s | **0.34 s** |
+| Client wall time: write / read | 3.9 s / 2.1 s | 3.6 s / 2.5 s | 3.4 s / 2.2 s | **0.7 s / 0.7 s** |
+| Idle CPU (20 s window) | 0.30 s | 0.16 s | 0.03 s | **0.00 s** |
+
+The UI side:
+
+| | MLflow web UI (headless Chromium tab) | **ru-flow desktop UI** |
+|---|---|---|
+| Processes | 6 (+ the Python server above) | **1** (no server needed for a local DB) |
+| Memory | 286 MB | **110 MB** total, of which ~63 MB is Mesa's *software* OpenGL driver (no GPU in the test box); the app itself is ~40 MB |
+| Idle CPU (20 s window) | 0.11 s (the page polls) | **0.00 s** (repaints only on input or new data) |
+
+The numbers come from `measure.py`-style scripts described in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#7-measuring-it-honestly), which also
+explains *why* the gap is this large.
+
+## Quick start
+
+```bash
+cargo build --release            # needs Rust 1.95+; produces target/release/ruflow
+```
+
+Linux needs the usual windowing libs for the UI (`libxkbcommon-x11-0`,
+`libgl1`, `libwayland-client0`). Build without the UI with
+`cargo build --release -p ruflow-cli --no-default-features`.
+
+### Desktop app on a local database (no server at all)
+
+```bash
+ruflow ui                                    # opens ./mlflow.db (MLflow's default)
+ruflow ui --tracking-uri sqlite:////path/to/mlflow.db
+```
+
+### Desktop app on a remote server (ru-flow or Python MLflow)
+
+```bash
+ruflow ui --tracking-uri http://mlflow.my-company.internal:5000
+```
+
+`MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_TOKEN` and
+`MLFLOW_TRACKING_USERNAME`/`MLFLOW_TRACKING_PASSWORD` are honoured, HTTPS uses the
+system certificate store (or `SSL_CERT_FILE`), and `HTTPS_PROXY`/`NO_PROXY` work
+like they do for Python `requests`.
+
+### Tracking server for your Python code
+
+```bash
+ruflow server --port 5000                    # same flags as `mlflow server`
+```
+
+```python
+import mlflow
+mlflow.set_tracking_uri("http://127.0.0.1:5000")
+with mlflow.start_run():
+    mlflow.log_param("lr", 0.01)
+    mlflow.log_metric("loss", 0.3, step=1)
+    mlflow.log_artifact("model.pkl")          # goes through ru-flow's artifact proxy
+```
+
+Want the UI and a server for your training scripts at the same time?
+`ruflow ui --serve-port 5000` starts both in one process.
+
+### From Rust
+
+```rust
+let client = ruflow_client::MlflowClient::new(None)?;   // MLFLOW_TRACKING_URI or sqlite:///mlflow.db
+let exp = client.get_or_create_experiment("demo")?;
+let run = client.start_run(&exp, Some("first-run"))?;
+run.log_param("lr", 0.01)?;
+run.log_metric("loss", 0.3, Some(1))?;
+run.end("FINISHED")?;                                    // or just drop it
+```
+
+### CLI
+
+```text
+ruflow server       run the tracking server
+ruflow ui           open the desktop app
+ruflow experiments  create | search | delete | restore | rename | csv
+ruflow runs         list | describe | delete | restore
+ruflow artifacts    log-artifact | list | download
+ruflow gc           permanently purge deleted runs/experiments (+ their artifacts)
+```
+
+## What is covered
+
+**Tracking:** experiments (create, rename, tags, soft delete/restore), runs
+(nested runs, status, description, rename), params / metrics / tags with MLflow's
+exact validation rules and limits, `log_batch`, metric history and the bulk
+"interval" history the charts use, datasets and run inputs, run outputs, the full
+search filter language (`metrics.loss < 0.5 and tags."x" LIKE 'a%'`, `order_by`,
+page tokens) with the same error messages, `gc`.
+
+**Logged models (MLflow 3):** create, finalize, params, tags, metrics, search,
+delete, artifacts.
+
+**Model registry:** registered models, versions, stages, aliases, tags,
+`get-download-uri`, model-version artifacts, prompts (stored the way MLflow stores
+them), **webhooks** with MLflow's HMAC-SHA256 signature.
+
+**Tracing:** v3 trace API (start/get/search/batch get/delete, tags, link to
+run), OTLP/HTTP `/v1/traces` ingestion (protobuf, like MLflow) so the
+standard OpenTelemetry exporter used by `mlflow.start_span` and autologging works unchanged.
+
+**Artifacts:** local artifact roots, the `mlflow-artifacts:/` proxy
+(upload/download/list/delete), `/get-artifact`.
+
+**Desktop UI:** experiments list; runs table (search, time range, state, datasets
+filter, sort, column picker, nested runs, bulk delete/restore) and chart view;
+run page (overview, model metrics, system metrics, traces, artifacts with
+text/JSON/image preview); compare runs (parallel coordinates, scatter, box plot,
+diff tables); logged models; traces with span tree, timeline and
+inputs/outputs; model registry, model and version pages (aliases, stages,
+schema from the `MLmodel` signature), prompts; GenAI/Model-training sidebar modes;
+light and dark theme.
+
+**Deliberate improvements:** `search_model_versions` and registered-model
+`latest_versions` return their aliases (MLflow leaves that list empty there);
+the server starts in milliseconds; the UI never polls.
+
+## What is *not* ported (yet)
+
+Some MLflow features live in Python by nature, a few are big subsystems on their
+own. None of them are faked; they are simply absent:
+
+* **Python-side libraries**: model flavors (`mlflow.sklearn.log_model`, pyfunc),
+  autologging, `mlflow.evaluate`, system-metrics sampling, `mlflow models serve`.
+  They keep working: they run in *your* Python process and talk to ru-flow over
+  REST.
+* **GenAI evaluation stack**: LLM judges/scorers, evaluation datasets, assessment
+  write APIs (assessments are read and shown with traces), issue detection,
+  review queues, the AI Gateway.
+* **Other backends**: PostgreSQL/MySQL stores, the file store, S3/GCS/Azure/HDFS
+  artifact stores, `mlflow db upgrade` (ru-flow pins the 3.18.2 schema).
+* **Auth app, workspaces, MLflow Projects.**
+* UI bits: contour plot, run grouping, custom chart configs/saved views, the GenAI
+  evaluation pages.
+
+## Layout
+
+```text
+crates/
+  ruflow-core    entities, errors, validation, search DSL parser, store traits
+  ruflow-store   SQLite store (MLflow's schema, embedded) + local artifact repo + gc
+  ruflow-server  axum REST server: MLflow API v2/v3, artifact proxy, OTLP, webhooks
+  ruflow-client  REST implementation of the same store traits + MlflowClient + fluent runs
+  ruflow-ui      eframe/egui desktop app
+  ruflow-cli     the `ruflow` binary
+docs/
+  ARCHITECTURE.md   how MLflow works, how ru-flow maps onto it, and why it is lighter
+```
+
+`cargo test --workspace` runs the unit and integration tests. The compatibility
+checks (Python client against ru-flow, Python reading ru-flow's database and the
+other way round, REST response shape diffs against a real MLflow server) are
+described in the architecture guide.
+
+## License
+
+Apache-2.0, like MLflow. The icon fonts in `crates/ruflow-ui/src/fonts` are tiny
+subsets of Hack (MIT), Emoji Icon Font (MIT) and Noto Emoji (OFL); their
+licenses sit next to them.
