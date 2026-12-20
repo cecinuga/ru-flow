@@ -376,10 +376,7 @@ fn real_main() -> Result<(), Box<dyn std::error::Error>> {
                         max_results: Some(50_000),
                         ..Default::default()
                     })?;
-                println!(
-                    "{:<20} {:<40} {}",
-                    "Experiment Id", "Name", "Artifact Location"
-                );
+                println!("{:<20} {:<40} Artifact Location", "Experiment Id", "Name");
                 for e in page.items {
                     println!(
                         "{:<20} {:<40} {}",
@@ -431,7 +428,7 @@ fn real_main() -> Result<(), Box<dyn std::error::Error>> {
                     max_results: Some(1000),
                     ..Default::default()
                 })?;
-                println!("{:<12} {:<28} {}", "Date", "Name", "ID");
+                println!("{:<12} {:<28} ID", "Date", "Name");
                 for r in page.items {
                     let d = r
                         .info

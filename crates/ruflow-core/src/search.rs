@@ -801,8 +801,7 @@ pub fn create_page_token(offset: usize) -> String {
 
 pub fn parse_page_token(token: Option<&str>) -> Result<usize> {
     let t = match token {
-        None => return Ok(0),
-        Some(t) if t.is_empty() => return Ok(0),
+        None | Some("") => return Ok(0),
         Some(t) => t,
     };
     let bytes = base64::engine::general_purpose::STANDARD

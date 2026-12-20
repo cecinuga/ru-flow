@@ -33,10 +33,12 @@ fn join(a: &str, b: &str) -> String {
 }
 
 impl ClientArtifactRepo {
-    pub fn new(rest: Option<RestStore>) -> Self {
+    /// `proxied_root` is where `mlflow-artifacts:` URIs live on disk when there is no
+    /// server to proxy them (a local DB written by `ruflow server` / `mlflow server`).
+    pub fn new(rest: Option<RestStore>, proxied_root: Option<std::path::PathBuf>) -> Self {
         ClientArtifactRepo {
             rest,
-            local: LocalArtifactRepo::new(None),
+            local: LocalArtifactRepo::new(proxied_root),
         }
     }
 

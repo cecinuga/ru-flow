@@ -58,7 +58,7 @@ impl MlflowClient {
         MlflowClient {
             tracking: Arc::new(rest.clone()),
             registry: Arc::new(rest.clone()),
-            artifacts: Arc::new(ClientArtifactRepo::new(Some(rest.clone()))),
+            artifacts: Arc::new(ClientArtifactRepo::new(Some(rest.clone()), None)),
             tracking_uri: url.to_string(),
             rest: Some(rest),
         }
@@ -79,10 +79,15 @@ impl MlflowClient {
     }
 
     pub fn from_sqlite(store: Arc<SqliteStore>, uri: &str) -> Self {
+        // `mlflow-artifacts:/` roots: use MLFLOW_ARTIFACTS_DESTINATION, else ./mlartifacts next to the DB.
+        let proxied = std::env::var_os("MLFLOW_ARTIFACTS_DESTINATION")
+            .map(std::path::PathBuf::from)
+            .or_else(|| store.path().parent().map(|d| d.join("mlartifacts")))
+            .and_then(|p| std::path::absolute(p).ok());
         MlflowClient {
             tracking: store.clone(),
             registry: store,
-            artifacts: Arc::new(ClientArtifactRepo::new(None)),
+            artifacts: Arc::new(ClientArtifactRepo::new(None, proxied)),
             tracking_uri: uri.to_string(),
             rest: None,
         }

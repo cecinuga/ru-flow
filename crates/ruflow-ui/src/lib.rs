@@ -1,9 +1,45 @@
-//! Native desktop UI (placeholder while the app is being built).
+//! ruflow-ui: MLflow's web UI rebuilt as a native desktop app with egui.
+//!
+//! Design notes (the "why"):
+//! * **Immediate mode** (egui): the UI is a pure function of state, redrawn on demand.
+//!   No DOM, no virtual DOM, no JS heap: a few MB of RAM for the whole app.
+//! * **Reactive repaint**: eframe only draws a frame when input arrives or a background
+//!   job finishes, so an idle window uses ~0% CPU.
+//! * **Same data layer as everything else**: the UI talks to the `TrackingStore` /
+//!   `RegistryStore` traits, so it works on a local `mlflow.db` *or* a remote server.
+
+mod app;
+mod pages;
+mod theme;
+mod tour;
+mod widgets;
+mod worker;
+
 use ruflow_client::MlflowClient;
 
 pub fn run(
-    _client: MlflowClient,
-    _served: Option<std::net::SocketAddr>,
+    client: MlflowClient,
+    served: Option<std::net::SocketAddr>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let title = format!("ruflow — {}", client.tracking_uri);
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title(title)
+            .with_inner_size([1440.0, 900.0])
+            .with_min_inner_size([900.0, 560.0])
+            .with_app_id("ruflow"),
+        renderer: eframe::Renderer::Glow,
+        multisampling: 0,
+        depth_buffer: 0,
+        stencil_buffer: 0,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "ruflow",
+        options,
+        Box::new(move |cc| Ok(Box::new(app::App::new(cc, client, served)))),
+    )?;
     Ok(())
 }
+
+pub use eframe::egui;

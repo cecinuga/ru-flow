@@ -203,7 +203,7 @@ fn datasets_and_logged_models() {
             ..Default::default()
         },
     };
-    s.log_inputs(&id, &[ds.clone()], &[]).unwrap();
+    s.log_inputs(&id, std::slice::from_ref(&ds), &[]).unwrap();
     s.log_inputs(&id, &[ds], &[]).unwrap(); // idempotent
     let r = s.get_run(&id).unwrap();
     assert_eq!(r.inputs.dataset_inputs.len(), 1);
@@ -216,7 +216,10 @@ fn datasets_and_logged_models() {
         })
         .unwrap();
     assert_eq!(page.items.len(), 1);
-    assert_eq!(s.search_datasets(&[exp.clone()]).unwrap().len(), 1);
+    assert_eq!(
+        s.search_datasets(std::slice::from_ref(&exp)).unwrap().len(),
+        1
+    );
 
     let m = s
         .create_logged_model(&CreateLoggedModel {

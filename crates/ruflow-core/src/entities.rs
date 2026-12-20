@@ -124,15 +124,15 @@ pub mod lenient {
         #[derive(Deserialize)]
         #[serde(untagged)]
         enum B {
-            B(bool),
-            S(String),
-            N(i64),
+            Bool(bool),
+            Str(String),
+            Num(i64),
         }
         Ok(match Option::<B>::deserialize(d)? {
             None => None,
-            Some(B::B(b)) => Some(b),
-            Some(B::N(n)) => Some(n != 0),
-            Some(B::S(s)) => Some(matches!(s.to_ascii_lowercase().as_str(), "true" | "1")),
+            Some(B::Bool(b)) => Some(b),
+            Some(B::Num(n)) => Some(n != 0),
+            Some(B::Str(s)) => Some(matches!(s.to_ascii_lowercase().as_str(), "true" | "1")),
         })
     }
 
