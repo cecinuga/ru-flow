@@ -84,7 +84,10 @@ pub mod lenient {
                 "Infinity" | "inf" => Ok(Some(f64::INFINITY)),
                 "-Infinity" | "-inf" => Ok(Some(f64::NEG_INFINITY)),
                 "" => Ok(None),
-                _ => v.parse::<f64>().map(Some).map_err(|_| E::custom(format!("invalid number '{v}'"))),
+                _ => v
+                    .parse::<f64>()
+                    .map(Some)
+                    .map_err(|_| E::custom(format!("invalid number '{v}'"))),
             }
         }
         fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
@@ -181,7 +184,10 @@ pub struct KeyValue {
 
 impl KeyValue {
     pub fn new(key: impl Into<String>, value: impl Into<String>) -> Self {
-        Self { key: key.into(), value: value.into() }
+        Self {
+            key: key.into(),
+            value: value.into(),
+        }
     }
 }
 
@@ -259,9 +265,17 @@ pub struct Experiment {
     pub artifact_location: Option<String>,
     #[serde(default = "active")]
     pub lifecycle_stage: String,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
     pub last_update_time: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
     pub creation_time: Option<i64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<ExperimentTag>,
@@ -279,7 +293,10 @@ fn de_string_or_num<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D:
 
 impl Experiment {
     pub fn tag(&self, key: &str) -> Option<&str> {
-        self.tags.iter().find(|t| t.key == key).map(|t| t.value.as_str())
+        self.tags
+            .iter()
+            .find(|t| t.key == key)
+            .map(|t| t.value.as_str())
     }
 }
 
@@ -299,9 +316,17 @@ pub struct RunInfo {
     pub user_id: Option<String>,
     #[serde(default = "running")]
     pub status: String,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
     pub start_time: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
     pub end_time: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact_uri: Option<String>,
@@ -336,7 +361,13 @@ pub struct Metric {
 
 impl Metric {
     pub fn new(key: impl Into<String>, value: f64, timestamp: i64, step: i64) -> Self {
-        Self { key: key.into(), value, timestamp, step, ..Default::default() }
+        Self {
+            key: key.into(),
+            value,
+            timestamp,
+            step,
+            ..Default::default()
+        }
     }
 }
 
@@ -384,7 +415,10 @@ pub struct DatasetInput {
 
 impl DatasetInput {
     pub fn context(&self) -> Option<&str> {
-        self.tags.iter().find(|t| t.key == "mlflow.data.context").map(|t| t.value.as_str())
+        self.tags
+            .iter()
+            .find(|t| t.key == "mlflow.data.context")
+            .map(|t| t.value.as_str())
     }
 }
 
@@ -427,10 +461,18 @@ pub struct Run {
 
 impl Run {
     pub fn tag(&self, key: &str) -> Option<&str> {
-        self.data.tags.iter().find(|t| t.key == key).map(|t| t.value.as_str())
+        self.data
+            .tags
+            .iter()
+            .find(|t| t.key == key)
+            .map(|t| t.value.as_str())
     }
     pub fn param(&self, key: &str) -> Option<&str> {
-        self.data.params.iter().find(|t| t.key == key).map(|t| t.value.as_str())
+        self.data
+            .params
+            .iter()
+            .find(|t| t.key == key)
+            .map(|t| t.value.as_str())
     }
     pub fn metric(&self, key: &str) -> Option<&Metric> {
         self.data.metrics.iter().find(|m| m.key == key)
@@ -460,7 +502,11 @@ pub struct FileInfo {
     pub path: String,
     #[serde(default)]
     pub is_dir: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
     pub file_size: Option<i64>,
 }
 
@@ -541,7 +587,11 @@ pub struct LoggedModelInfo {
     pub artifact_uri: String,
     #[serde(default)]
     pub status: String,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
     pub creator_id: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_type: Option<String>,
@@ -593,9 +643,17 @@ pub struct ModelVersion {
     pub name: String,
     #[serde(default, deserialize_with = "de_string_or_num")]
     pub version: String,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
     pub creation_timestamp: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
     pub last_updated_timestamp: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_id: Option<String>,
@@ -623,16 +681,27 @@ pub struct ModelVersion {
 
 impl ModelVersion {
     pub fn tag(&self, key: &str) -> Option<&str> {
-        self.tags.iter().find(|t| t.key == key).map(|t| t.value.as_str())
+        self.tags
+            .iter()
+            .find(|t| t.key == key)
+            .map(|t| t.value.as_str())
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct RegisteredModel {
     pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
     pub creation_timestamp: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
     pub last_updated_timestamp: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_id: Option<String>,
@@ -648,7 +717,10 @@ pub struct RegisteredModel {
 
 impl RegisteredModel {
     pub fn tag(&self, key: &str) -> Option<&str> {
-        self.tags.iter().find(|t| t.key == key).map(|t| t.value.as_str())
+        self.tags
+            .iter()
+            .find(|t| t.key == key)
+            .map(|t| t.value.as_str())
     }
     /// Prompts are registered models tagged `mlflow.prompt.is_prompt=true`.
     pub fn is_prompt(&self) -> bool {
@@ -678,11 +750,15 @@ impl TraceLocation {
     pub fn experiment(id: &str) -> Self {
         Self {
             kind: "MLFLOW_EXPERIMENT".into(),
-            mlflow_experiment: Some(MlflowExperimentLocation { experiment_id: id.into() }),
+            mlflow_experiment: Some(MlflowExperimentLocation {
+                experiment_id: id.into(),
+            }),
         }
     }
     pub fn experiment_id(&self) -> Option<&str> {
-        self.mlflow_experiment.as_ref().map(|m| m.experiment_id.as_str())
+        self.mlflow_experiment
+            .as_ref()
+            .map(|m| m.experiment_id.as_str())
     }
 }
 
@@ -715,10 +791,14 @@ pub struct TraceInfo {
 
 impl TraceInfo {
     pub fn request_time_ms(&self) -> Option<i64> {
-        self.request_time.as_deref().and_then(crate::util::parse_rfc3339_ms)
+        self.request_time
+            .as_deref()
+            .and_then(crate::util::parse_rfc3339_ms)
     }
     pub fn execution_ms(&self) -> Option<i64> {
-        self.execution_duration.as_deref().and_then(crate::util::parse_duration_ms)
+        self.execution_duration
+            .as_deref()
+            .and_then(crate::util::parse_duration_ms)
     }
 }
 
@@ -764,9 +844,17 @@ pub struct Webhook {
     pub events: Vec<WebhookEvent>,
     #[serde(default)]
     pub status: String,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
     pub creation_timestamp: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
     pub last_updated_timestamp: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<String>,
@@ -784,6 +872,9 @@ pub struct Page<T> {
 
 impl<T> Page<T> {
     pub fn new(items: Vec<T>, next_page_token: Option<String>) -> Self {
-        Self { items, next_page_token }
+        Self {
+            items,
+            next_page_token,
+        }
     }
 }

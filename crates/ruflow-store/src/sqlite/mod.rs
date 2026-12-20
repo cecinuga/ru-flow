@@ -11,14 +11,15 @@
 //! opened until needed), and run every mutation inside one transaction. All
 //! the work is synchronous; the HTTP server calls it from a blocking thread.
 
+mod gc;
 mod logged_models;
 mod registry;
 mod search_sql;
 mod traces;
 mod tracking;
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use ruflow_core::error::{MlflowError, Result};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -86,7 +87,9 @@ impl Pool {
     fn open_conn(path: &Path) -> Result<Connection> {
         let conn = Connection::open_with_flags(
             path,
-            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .db()?;
         // Same pragmas MLflow sets (foreign keys, busy timeout, case-sensitive LIKE),
@@ -110,7 +113,10 @@ impl Pool {
             Some(c) => c,
             None => Self::open_conn(&self.path)?,
         };
-        Ok(Conn { pool: self, conn: Some(conn) })
+        Ok(Conn {
+            pool: self,
+            conn: Some(conn),
+        })
     }
 }
 
@@ -128,7 +134,9 @@ pub fn sqlite_path_from_uri(uri: &str) -> Result<PathBuf> {
         let rest = rest.strip_prefix('/').unwrap_or(rest);
         let rest = rest.split('?').next().unwrap_or(rest);
         if rest.is_empty() || rest == ":memory:" {
-            return Err(MlflowError::invalid("In-memory SQLite is not supported; use a file path"));
+            return Err(MlflowError::invalid(
+                "In-memory SQLite is not supported; use a file path",
+            ));
         }
         Ok(PathBuf::from(rest))
     } else if uri.contains("://") {
@@ -150,7 +158,11 @@ impl SqliteStore {
             }
         }
         let store = SqliteStore {
-            pool: Pool { path, idle: Mutex::new(Vec::new()), max_idle: 4 },
+            pool: Pool {
+                path,
+                idle: Mutex::new(Vec::new()),
+                max_idle: 4,
+            },
             default_artifact_root: default_artifact_root.trim_end_matches('/').to_string(),
             workspace: DEFAULT_WORKSPACE.to_string(),
         };
@@ -172,9 +184,14 @@ impl SqliteStore {
 
     /// Run `f` inside an IMMEDIATE transaction (takes the write lock up front,
     /// avoiding deadlock-prone lock upgrades).
-    pub(crate) fn write<T>(&self, f: impl FnOnce(&rusqlite::Transaction) -> Result<T>) -> Result<T> {
+    pub(crate) fn write<T>(
+        &self,
+        f: impl FnOnce(&rusqlite::Transaction) -> Result<T>,
+    ) -> Result<T> {
         let mut c = self.conn()?;
-        let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).db()?;
+        let tx = c
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .db()?;
         let out = f(&tx)?;
         tx.commit().db()?;
         Ok(out)
@@ -183,7 +200,9 @@ impl SqliteStore {
     /// Run `f` inside a read transaction for a consistent snapshot.
     pub(crate) fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
         let mut c = self.conn()?;
-        let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Deferred).db()?;
+        let tx = c
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Deferred)
+            .db()?;
         let out = f(&tx)?;
         tx.commit().db()?;
         Ok(out)

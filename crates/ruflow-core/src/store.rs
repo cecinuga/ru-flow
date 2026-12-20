@@ -98,7 +98,12 @@ pub struct SearchRegistry {
 /// Tracking: experiments, runs, metrics, datasets, logged models, traces.
 pub trait TrackingStore: Send + Sync {
     // ----- experiments -----
-    fn create_experiment(&self, name: &str, artifact_location: Option<&str>, tags: &[ExperimentTag]) -> Result<String>;
+    fn create_experiment(
+        &self,
+        name: &str,
+        artifact_location: Option<&str>,
+        tags: &[ExperimentTag],
+    ) -> Result<String>;
     fn get_experiment(&self, experiment_id: &str) -> Result<Experiment>;
     fn get_experiment_by_name(&self, name: &str) -> Result<Option<Experiment>>;
     fn search_experiments(&self, req: &SearchExperiments) -> Result<Page<Experiment>>;
@@ -127,7 +132,13 @@ pub trait TrackingStore: Send + Sync {
     ) -> Result<RunInfo>;
     fn delete_run(&self, run_id: &str) -> Result<()>;
     fn restore_run(&self, run_id: &str) -> Result<()>;
-    fn log_batch(&self, run_id: &str, metrics: &[Metric], params: &[Param], tags: &[RunTag]) -> Result<()>;
+    fn log_batch(
+        &self,
+        run_id: &str,
+        metrics: &[Metric],
+        params: &[Param],
+        tags: &[RunTag],
+    ) -> Result<()>;
     fn delete_tag(&self, run_id: &str, key: &str) -> Result<()>;
     fn get_metric_history(
         &self,
@@ -145,7 +156,12 @@ pub trait TrackingStore: Send + Sync {
         max_results: Option<usize>,
     ) -> Result<Vec<MetricWithRunId>>;
     fn search_runs(&self, req: &SearchRuns) -> Result<Page<Run>>;
-    fn log_inputs(&self, run_id: &str, datasets: &[DatasetInput], models: &[ModelInput]) -> Result<()>;
+    fn log_inputs(
+        &self,
+        run_id: &str,
+        datasets: &[DatasetInput],
+        models: &[ModelInput],
+    ) -> Result<()>;
     fn log_outputs(&self, run_id: &str, models: &[ModelOutput]) -> Result<()>;
     fn search_datasets(&self, experiment_ids: &[String]) -> Result<Vec<DatasetSummary>>;
 
@@ -162,11 +178,20 @@ pub trait TrackingStore: Send + Sync {
     // ----- logged models (MLflow 3) -----
     fn create_logged_model(&self, req: &CreateLoggedModel) -> Result<LoggedModel>;
     fn get_logged_model(&self, model_id: &str) -> Result<LoggedModel>;
-    fn finalize_logged_model(&self, model_id: &str, status: LoggedModelStatus) -> Result<LoggedModel>;
+    fn finalize_logged_model(
+        &self,
+        model_id: &str,
+        status: LoggedModelStatus,
+    ) -> Result<LoggedModel>;
     fn delete_logged_model(&self, model_id: &str) -> Result<()>;
-    fn set_logged_model_tags(&self, model_id: &str, tags: &[LoggedModelTag]) -> Result<LoggedModel>;
+    fn set_logged_model_tags(&self, model_id: &str, tags: &[LoggedModelTag])
+        -> Result<LoggedModel>;
     fn delete_logged_model_tag(&self, model_id: &str, key: &str) -> Result<()>;
-    fn log_logged_model_params(&self, model_id: &str, params: &[LoggedModelParameter]) -> Result<()>;
+    fn log_logged_model_params(
+        &self,
+        model_id: &str,
+        params: &[LoggedModelParameter],
+    ) -> Result<()>;
     fn search_logged_models(&self, req: &SearchLoggedModels) -> Result<Page<LoggedModel>>;
 
     // ----- traces (MLflow 3) -----
@@ -198,7 +223,11 @@ pub trait RegistryStore: Send + Sync {
         description: Option<&str>,
     ) -> Result<RegisteredModel>;
     fn rename_registered_model(&self, name: &str, new_name: &str) -> Result<RegisteredModel>;
-    fn update_registered_model(&self, name: &str, description: Option<&str>) -> Result<RegisteredModel>;
+    fn update_registered_model(
+        &self,
+        name: &str,
+        description: Option<&str>,
+    ) -> Result<RegisteredModel>;
     fn delete_registered_model(&self, name: &str) -> Result<()>;
     fn get_registered_model(&self, name: &str) -> Result<RegisteredModel>;
     fn search_registered_models(&self, req: &SearchRegistry) -> Result<Page<RegisteredModel>>;
@@ -207,7 +236,12 @@ pub trait RegistryStore: Send + Sync {
     fn delete_registered_model_tag(&self, name: &str, key: &str) -> Result<()>;
 
     fn create_model_version(&self, req: &CreateModelVersion) -> Result<ModelVersion>;
-    fn update_model_version(&self, name: &str, version: &str, description: Option<&str>) -> Result<ModelVersion>;
+    fn update_model_version(
+        &self,
+        name: &str,
+        version: &str,
+        description: Option<&str>,
+    ) -> Result<ModelVersion>;
     fn transition_model_version_stage(
         &self,
         name: &str,
@@ -219,7 +253,8 @@ pub trait RegistryStore: Send + Sync {
     fn get_model_version(&self, name: &str, version: &str) -> Result<ModelVersion>;
     fn get_model_version_download_uri(&self, name: &str, version: &str) -> Result<String>;
     fn search_model_versions(&self, req: &SearchRegistry) -> Result<Page<ModelVersion>>;
-    fn set_model_version_tag(&self, name: &str, version: &str, tag: &ModelVersionTag) -> Result<()>;
+    fn set_model_version_tag(&self, name: &str, version: &str, tag: &ModelVersionTag)
+        -> Result<()>;
     fn delete_model_version_tag(&self, name: &str, version: &str, key: &str) -> Result<()>;
 
     fn set_registered_model_alias(&self, name: &str, alias: &str, version: &str) -> Result<()>;
@@ -233,7 +268,11 @@ pub trait RegistryStore: Send + Sync {
     fn get_webhook(&self, _id: &str) -> Result<Webhook> {
         Err(MlflowError::not_implemented("webhooks"))
     }
-    fn list_webhooks(&self, _max_results: Option<usize>, _page_token: Option<&str>) -> Result<Page<Webhook>> {
+    fn list_webhooks(
+        &self,
+        _max_results: Option<usize>,
+        _page_token: Option<&str>,
+    ) -> Result<Page<Webhook>> {
         Err(MlflowError::not_implemented("webhooks"))
     }
     fn update_webhook(&self, _w: &Webhook) -> Result<Webhook> {

@@ -48,7 +48,9 @@ pub struct LocalArtifactRepo {
 
 impl LocalArtifactRepo {
     pub fn new(mlflow_artifacts_root: Option<PathBuf>) -> Self {
-        Self { mlflow_artifacts_root }
+        Self {
+            mlflow_artifacts_root,
+        }
     }
 
     /// Resolve an artifact root URI to a local directory, if it is local.
@@ -94,11 +96,19 @@ pub fn list_dir(root: &Path, dir: &Path) -> Result<Vec<FileInfo>> {
         let entry = entry?;
         let meta = entry.metadata()?;
         let full = entry.path();
-        let rel = full.strip_prefix(root).unwrap_or(&full).to_string_lossy().replace('\\', "/");
+        let rel = full
+            .strip_prefix(root)
+            .unwrap_or(&full)
+            .to_string_lossy()
+            .replace('\\', "/");
         out.push(FileInfo {
             path: rel,
             is_dir: meta.is_dir(),
-            file_size: if meta.is_dir() { None } else { Some(meta.len() as i64) },
+            file_size: if meta.is_dir() {
+                None
+            } else {
+                Some(meta.len() as i64)
+            },
         });
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
@@ -118,7 +128,9 @@ impl ArtifactRepo for LocalArtifactRepo {
     fn read(&self, root_uri: &str, path: &str) -> Result<Vec<u8>> {
         let p = self.resolve(root_uri, Some(path))?;
         fs::read(&p).map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => MlflowError::not_found(format!("Artifact '{path}' not found")),
+            std::io::ErrorKind::NotFound => {
+                MlflowError::not_found(format!("Artifact '{path}' not found"))
+            }
             _ => MlflowError::internal(e.to_string()),
         })
     }
@@ -129,7 +141,10 @@ impl ArtifactRepo for LocalArtifactRepo {
             fs::create_dir_all(parent)?;
         }
         // write to a temp file then rename: readers never see a half-written artifact
-        let tmp = p.with_extension(format!("{}.ruflow-tmp", p.extension().and_then(|e| e.to_str()).unwrap_or("")));
+        let tmp = p.with_extension(format!(
+            "{}.ruflow-tmp",
+            p.extension().and_then(|e| e.to_str()).unwrap_or("")
+        ));
         fs::write(&tmp, data)?;
         fs::rename(&tmp, &p)?;
         Ok(())
@@ -153,9 +168,20 @@ mod tests {
     #[test]
     fn resolves_and_sanitizes() {
         let repo = LocalArtifactRepo::new(Some(PathBuf::from("/data/art")));
-        assert_eq!(repo.resolve_root("mlflow-artifacts:/1/abc/artifacts").unwrap(), PathBuf::from("/data/art/1/abc/artifacts"));
-        assert_eq!(repo.resolve_root("mlflow-artifacts://host:5000/1/x").unwrap(), PathBuf::from("/data/art/1/x"));
-        assert_eq!(repo.resolve_root("file:///tmp/a").unwrap(), PathBuf::from("/tmp/a"));
+        assert_eq!(
+            repo.resolve_root("mlflow-artifacts:/1/abc/artifacts")
+                .unwrap(),
+            PathBuf::from("/data/art/1/abc/artifacts")
+        );
+        assert_eq!(
+            repo.resolve_root("mlflow-artifacts://host:5000/1/x")
+                .unwrap(),
+            PathBuf::from("/data/art/1/x")
+        );
+        assert_eq!(
+            repo.resolve_root("file:///tmp/a").unwrap(),
+            PathBuf::from("/tmp/a")
+        );
         assert!(repo.resolve("/tmp/a", Some("../etc/passwd")).is_err());
         assert!(repo.resolve("mlflow-artifacts:/../../etc", None).is_err());
         assert!(repo.resolve_root("s3://bucket/x").is_err());

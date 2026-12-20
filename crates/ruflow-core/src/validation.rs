@@ -56,7 +56,8 @@ pub fn path_not_unique(name: &str) -> bool {
 }
 
 fn valid_chars(name: &str) -> bool {
-    name.chars().all(|c| c.is_alphanumeric() || matches!(c, '/' | '_' | '.' | '-' | ' ' | ':'))
+    name.chars()
+        .all(|c| c.is_alphanumeric() || matches!(c, '/' | '_' | '.' | '-' | ' ' | ':'))
 }
 
 fn invalid_value(path: &str, value: &str, extra: &str) -> MlflowError {
@@ -70,7 +71,11 @@ const BAD_CHARS: &str = "Names may only contain alphanumerics, underscores (_), 
 /// Shared rule for metric/param/tag keys.
 pub fn validate_key(kind: &str, name: &str, path: &str) -> Result<()> {
     if name.is_empty() && kind != "tag" {
-        return Err(invalid_value(path, name, &format!("{kind} name cannot be empty.")));
+        return Err(invalid_value(
+            path,
+            name,
+            &format!("{kind} name cannot be empty."),
+        ));
     }
     if !valid_chars(name) {
         return Err(invalid_value(path, name, BAD_CHARS));
@@ -147,7 +152,11 @@ pub fn validate_batch(metrics: &[Metric], params: &[Param], tags: &[RunTag]) -> 
         )));
     }
     let mut seen = std::collections::HashSet::new();
-    let dupes: Vec<&str> = params.iter().filter(|p| !seen.insert(p.key.as_str())).map(|p| p.key.as_str()).collect();
+    let dupes: Vec<&str> = params
+        .iter()
+        .filter(|p| !seen.insert(p.key.as_str()))
+        .map(|p| p.key.as_str())
+        .collect();
     if !dupes.is_empty() {
         return Err(MlflowError::invalid(format!(
             "Duplicate parameter keys have been submitted: {dupes:?}. Please ensure the request contains only one param value per param key."
@@ -170,8 +179,13 @@ pub fn validate_experiment_name(name: &str) -> Result<()> {
 pub fn validate_run_id(run_id: &str) -> Result<()> {
     let ok = !run_id.is_empty()
         && run_id.len() <= 256
-        && run_id.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
-        && run_id.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-');
+        && run_id
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+        && run_id
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '-');
     if ok {
         Ok(())
     } else {
@@ -183,33 +197,50 @@ pub fn validate_experiment_id(id: &str) -> Result<()> {
     let ok = !id.is_empty()
         && id.len() <= 64
         && id.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
-        && id.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-');
+        && id
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '-');
     if ok {
         Ok(())
     } else {
-        Err(MlflowError::invalid(format!("Invalid experiment ID: '{id}'")))
+        Err(MlflowError::invalid(format!(
+            "Invalid experiment ID: '{id}'"
+        )))
     }
 }
 
 pub fn validate_model_name(name: &str) -> Result<()> {
     if name.trim().is_empty() {
-        return Err(MlflowError::invalid("Registered model name cannot be empty."));
+        return Err(MlflowError::invalid(
+            "Registered model name cannot be empty.",
+        ));
     }
     Ok(())
 }
 
 pub fn validate_model_alias(alias: &str) -> Result<()> {
-    if alias.is_empty() || !alias.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+    if alias.is_empty()
+        || !alias
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+    {
         return Err(MlflowError::invalid(format!(
             "Invalid alias name: '{alias}'. Names may only contain alphanumerics, underscores (_), and dashes (-)."
         )));
     }
-    validate_length("Registered model alias name", MAX_REGISTERED_MODEL_ALIAS_LENGTH, alias)?;
+    validate_length(
+        "Registered model alias name",
+        MAX_REGISTERED_MODEL_ALIAS_LENGTH,
+        alias,
+    )?;
     let lower = alias.to_ascii_lowercase();
     if lower == "latest" {
-        return Err(MlflowError::invalid("'latest' alias name (case insensitive) is reserved."));
+        return Err(MlflowError::invalid(
+            "'latest' alias name (case insensitive) is reserved.",
+        ));
     }
-    if (lower.starts_with('v')) && lower.len() > 1 && lower[1..].chars().all(|c| c.is_ascii_digit()) {
+    if (lower.starts_with('v')) && lower.len() > 1 && lower[1..].chars().all(|c| c.is_ascii_digit())
+    {
         return Err(MlflowError::invalid(format!(
             "Version alias name '{alias}' is reserved."
         )));

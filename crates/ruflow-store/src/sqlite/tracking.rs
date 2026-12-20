@@ -2,14 +2,14 @@
 
 use super::search_sql::{self, text, SqlExpr};
 use super::{append_to_uri_path, parse_exp_id, placeholders, DbExt, SqliteStore};
-use rusqlite::types::Value as SqlValue;
-use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use ruflow_core::entities::*;
 use ruflow_core::error::{MlflowError, Result};
 use ruflow_core::search::{self, Entity};
 use ruflow_core::store::*;
 use ruflow_core::util::{new_id, now_ms, random_run_name};
 use ruflow_core::{tags as T, validation as V};
+use rusqlite::types::Value as SqlValue;
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use std::collections::HashMap;
 
 /// Max ids per `IN (...)` list (SQLite's default variable limit is 32766; stay far below).
@@ -67,7 +67,10 @@ impl SqliteStore {
         for (i, e) in exps.iter().enumerate() {
             idx.insert(e.experiment_id.clone(), i);
         }
-        let ids: Vec<i64> = exps.iter().filter_map(|e| e.experiment_id.parse().ok()).collect();
+        let ids: Vec<i64> = exps
+            .iter()
+            .filter_map(|e| e.experiment_id.parse().ok())
+            .collect();
         for chunk in ids.chunks(CHUNK) {
             let sql = format!(
                 "SELECT experiment_id, key, value FROM experiment_tags WHERE experiment_id IN ({}) ORDER BY key",
@@ -76,7 +79,11 @@ impl SqliteStore {
             let mut st = c.prepare_cached(&sql).db()?;
             let rows = st
                 .query_map(params_from_iter(chunk.iter()), |r| {
-                    Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?))
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                    ))
                 })
                 .db()?;
             for row in rows {
@@ -126,12 +133,21 @@ impl SqliteStore {
 
     /// Load data/inputs/outputs for many runs with one query per table (no N+1).
     pub(crate) fn hydrate_runs(&self, c: &Connection, infos: Vec<RunInfo>) -> Result<Vec<Run>> {
-        let mut runs: Vec<Run> = infos.into_iter().map(|info| Run { info, ..Default::default() }).collect();
+        let mut runs: Vec<Run> = infos
+            .into_iter()
+            .map(|info| Run {
+                info,
+                ..Default::default()
+            })
+            .collect();
         if runs.is_empty() {
             return Ok(runs);
         }
-        let idx: HashMap<String, usize> =
-            runs.iter().enumerate().map(|(i, r)| (r.info.run_id.clone(), i)).collect();
+        let idx: HashMap<String, usize> = runs
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.info.run_id.clone(), i))
+            .collect();
         let ids: Vec<String> = runs.iter().map(|r| r.info.run_id.clone()).collect();
         for chunk in ids.chunks(CHUNK) {
             let ph = placeholders(chunk.len());
@@ -160,10 +176,17 @@ impl SqliteStore {
                 runs[idx[&id]].data.metrics.push(m);
             }
             // params
-            let mut st = c.prepare(&format!("SELECT run_uuid, key, value FROM params WHERE run_uuid IN ({ph})")).db()?;
+            let mut st = c
+                .prepare(&format!(
+                    "SELECT run_uuid, key, value FROM params WHERE run_uuid IN ({ph})"
+                ))
+                .db()?;
             let rows = st
                 .query_map(params_from_iter(chunk.iter()), |r| {
-                    Ok((r.get::<_, String>(0)?, KeyValue::new(r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        KeyValue::new(r.get::<_, String>(1)?, r.get::<_, String>(2)?),
+                    ))
                 })
                 .db()?;
             for row in rows {
@@ -171,12 +194,19 @@ impl SqliteStore {
                 runs[idx[&id]].data.params.push(p);
             }
             // tags
-            let mut st = c.prepare(&format!("SELECT run_uuid, key, value FROM tags WHERE run_uuid IN ({ph})")).db()?;
+            let mut st = c
+                .prepare(&format!(
+                    "SELECT run_uuid, key, value FROM tags WHERE run_uuid IN ({ph})"
+                ))
+                .db()?;
             let rows = st
                 .query_map(params_from_iter(chunk.iter()), |r| {
                     Ok((
                         r.get::<_, String>(0)?,
-                        KeyValue::new(r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?.unwrap_or_default()),
+                        KeyValue::new(
+                            r.get::<_, String>(1)?,
+                            r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                        ),
                     ))
                 })
                 .db()?;
@@ -212,7 +242,10 @@ impl SqliteStore {
             for row in rows {
                 let (rid, input_uuid, dataset) = row.db()?;
                 let ri = idx[&rid];
-                runs[ri].inputs.dataset_inputs.push(DatasetInput { tags: vec![], dataset });
+                runs[ri].inputs.dataset_inputs.push(DatasetInput {
+                    tags: vec![],
+                    dataset,
+                });
                 input_pos.insert(input_uuid, (ri, runs[ri].inputs.dataset_inputs.len() - 1));
             }
             if !input_pos.is_empty() {
@@ -226,13 +259,19 @@ impl SqliteStore {
                         .db()?;
                     let rows = st
                         .query_map(params_from_iter(uchunk.iter()), |r| {
-                            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+                            Ok((
+                                r.get::<_, String>(0)?,
+                                r.get::<_, String>(1)?,
+                                r.get::<_, String>(2)?,
+                            ))
                         })
                         .db()?;
                     for row in rows {
                         let (u, k, v) = row.db()?;
                         if let Some(&(ri, di)) = input_pos.get(&u) {
-                            runs[ri].inputs.dataset_inputs[di].tags.push(InputTag { key: k, value: v });
+                            runs[ri].inputs.dataset_inputs[di]
+                                .tags
+                                .push(InputTag { key: k, value: v });
                         }
                     }
                 }
@@ -246,7 +285,12 @@ impl SqliteStore {
                 .db()?;
             let rows = st
                 .query_map(params_from_iter(chunk.iter()), |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?))
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, i64>(3)?,
+                    ))
                 })
                 .db()?;
             for row in rows {
@@ -255,7 +299,10 @@ impl SqliteStore {
                 if kind == "RUN_INPUT" {
                     runs[ri].inputs.model_inputs.push(ModelInput { model_id });
                 } else {
-                    runs[ri].outputs.model_outputs.push(ModelOutput { model_id, step });
+                    runs[ri]
+                        .outputs
+                        .model_outputs
+                        .push(ModelOutput { model_id, step });
                 }
             }
         }
@@ -269,17 +316,28 @@ impl SqliteStore {
         for t in tags {
             st.execute(params![t.key, t.value, run_id]).db()?;
             if t.key == T::RUN_NAME {
-                tx.execute("UPDATE runs SET name = ?1 WHERE run_uuid = ?2", params![t.value, run_id]).db()?;
+                tx.execute(
+                    "UPDATE runs SET name = ?1 WHERE run_uuid = ?2",
+                    params![t.value, run_id],
+                )
+                .db()?;
             }
         }
         Ok(())
     }
 
     fn write_params(tx: &Connection, run_id: &str, params_: &[Param]) -> Result<()> {
-        let mut get = tx.prepare_cached("SELECT value FROM params WHERE run_uuid = ?1 AND key = ?2").db()?;
-        let mut ins = tx.prepare_cached("INSERT INTO params (key, value, run_uuid) VALUES (?1, ?2, ?3)").db()?;
+        let mut get = tx
+            .prepare_cached("SELECT value FROM params WHERE run_uuid = ?1 AND key = ?2")
+            .db()?;
+        let mut ins = tx
+            .prepare_cached("INSERT INTO params (key, value, run_uuid) VALUES (?1, ?2, ?3)")
+            .db()?;
         for p in params_ {
-            let existing: Option<String> = get.query_row(params![run_id, p.key], |r| r.get(0)).optional().db()?;
+            let existing: Option<String> = get
+                .query_row(params![run_id, p.key], |r| r.get(0))
+                .optional()
+                .db()?;
             match existing {
                 Some(old) if old != p.value => {
                     return Err(MlflowError::invalid(format!(
@@ -309,7 +367,8 @@ impl SqliteStore {
         let mut latest: HashMap<&str, (i64, i64, f64, bool)> = HashMap::new();
         for m in metrics {
             let (is_nan, v) = sanitize_metric(m.value);
-            ins.execute(params![m.key, v, m.timestamp, run_id, m.step, is_nan]).db()?;
+            ins.execute(params![m.key, v, m.timestamp, run_id, m.step, is_nan])
+                .db()?;
             let cand = (m.step, m.timestamp, v, is_nan);
             latest
                 .entry(m.key.as_str())
@@ -332,7 +391,13 @@ impl SqliteStore {
             .db()?;
         for (key, (step, ts, v, is_nan)) in latest {
             let cur: Option<(i64, i64, f64)> = get
-                .query_row(params![run_id, key], |r| Ok((r.get(0)?, r.get::<_, Option<i64>>(1)?.unwrap_or(0), r.get(2)?)))
+                .query_row(params![run_id, key], |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get::<_, Option<i64>>(1)?.unwrap_or(0),
+                        r.get(2)?,
+                    ))
+                })
                 .optional()
                 .db()?;
             let newer = match cur {
@@ -357,11 +422,15 @@ fn run_info_from_row(r: &rusqlite::Row) -> rusqlite::Result<RunInfo> {
         experiment_id: r.get::<_, i64>(1)?.to_string(),
         run_name: r.get(2)?,
         user_id: r.get(3)?,
-        status: r.get::<_, Option<String>>(4)?.unwrap_or_else(|| "RUNNING".into()),
+        status: r
+            .get::<_, Option<String>>(4)?
+            .unwrap_or_else(|| "RUNNING".into()),
         start_time: r.get(5)?,
         end_time: r.get(6)?,
         artifact_uri: r.get(7)?,
-        lifecycle_stage: r.get::<_, Option<String>>(8)?.unwrap_or_else(|| LIFECYCLE_ACTIVE.into()),
+        lifecycle_stage: r
+            .get::<_, Option<String>>(8)?
+            .unwrap_or_else(|| LIFECYCLE_ACTIVE.into()),
     })
 }
 
@@ -370,7 +439,9 @@ fn exp_from_row(r: &rusqlite::Row) -> rusqlite::Result<Experiment> {
         experiment_id: r.get::<_, i64>(0)?.to_string(),
         name: r.get(1)?,
         artifact_location: r.get(2)?,
-        lifecycle_stage: r.get::<_, Option<String>>(3)?.unwrap_or_else(|| LIFECYCLE_ACTIVE.into()),
+        lifecycle_stage: r
+            .get::<_, Option<String>>(3)?
+            .unwrap_or_else(|| LIFECYCLE_ACTIVE.into()),
         creation_time: r.get(4)?,
         last_update_time: r.get(5)?,
         tags: vec![],
@@ -383,7 +454,12 @@ impl TrackingStore for SqliteStore {
     // experiments
     // ==================================================================
 
-    fn create_experiment(&self, name: &str, artifact_location: Option<&str>, tags: &[ExperimentTag]) -> Result<String> {
+    fn create_experiment(
+        &self,
+        name: &str,
+        artifact_location: Option<&str>,
+        tags: &[ExperimentTag],
+    ) -> Result<String> {
         V::validate_experiment_name(name)?;
         tags.iter().try_for_each(V::validate_experiment_tag)?;
         let now = now_ms();
@@ -455,15 +531,22 @@ impl TrackingStore for SqliteStore {
         let offset = search::parse_page_token(req.page_token.as_deref())?;
         let stages = req.view.stages();
         let mut e = SqlExpr::default();
-        e.push(format!("e.lifecycle_stage IN ({})", placeholders(stages.len())), stages.iter().map(|s| text(s)));
+        e.push(
+            format!("e.lifecycle_stage IN ({})", placeholders(stages.len())),
+            stages.iter().map(|s| text(s)),
+        );
         e.push("e.workspace = ?".into(), [text(&self.workspace)]);
         for c in &clauses {
             let (sql, p) = match c.entity {
                 Entity::Attribute => match c.key.as_str() {
                     "name" => search_sql::string_cmp("e.name", c.op, &c.value)?,
-                    "experiment_id" => search_sql::string_cmp("CAST(e.experiment_id AS TEXT)", c.op, &c.value)?,
+                    "experiment_id" => {
+                        search_sql::string_cmp("CAST(e.experiment_id AS TEXT)", c.op, &c.value)?
+                    }
                     "creation_time" => search_sql::num_cmp("e.creation_time", c.op, &c.value)?,
-                    "last_update_time" => search_sql::num_cmp("e.last_update_time", c.op, &c.value)?,
+                    "last_update_time" => {
+                        search_sql::num_cmp("e.last_update_time", c.op, &c.value)?
+                    }
                     k => return Err(MlflowError::invalid(format!("Invalid attribute key '{k}'"))),
                 },
                 Entity::Tag => search_sql::kv_subquery(
@@ -500,19 +583,20 @@ impl TrackingStore for SqliteStore {
         params.push(SqlValue::Integer(offset as i64));
         self.read(|c| {
             let mut st = c.prepare(&sql).db()?;
-            let mut exps: Vec<Experiment> =
-                st.query_map(params_from_iter(params.iter()), exp_from_row).db()?.collect::<rusqlite::Result<_>>().db()?;
+            let mut exps: Vec<Experiment> = st
+                .query_map(params_from_iter(params.iter()), exp_from_row)
+                .db()?
+                .collect::<rusqlite::Result<_>>()
+                .db()?;
             self.attach_experiment_tags(c, &mut exps)?;
-            let next = (exps.len() == max && max > 0).then(|| search::create_page_token(offset + max));
+            let next =
+                (exps.len() == max && max > 0).then(|| search::create_page_token(offset + max));
             Ok(Page::new(exps, next))
         })
     }
 
     fn delete_experiment(&self, experiment_id: &str) -> Result<()> {
         let id = parse_exp_id(experiment_id)?;
-        if id == 0 {
-            // MLflow forbids deleting the default experiment only in some backends; we allow it like SQL store.
-        }
         let now = now_ms();
         self.write(|tx| {
             self.load_experiment(tx, id)?;
@@ -595,8 +679,11 @@ impl TrackingStore for SqliteStore {
                 params![tag.key, tag.value, id],
             )
             .db()?;
-            tx.execute("UPDATE experiments SET last_update_time = ?1 WHERE experiment_id = ?2", params![now_ms(), id])
-                .db()?;
+            tx.execute(
+                "UPDATE experiments SET last_update_time = ?1 WHERE experiment_id = ?2",
+                params![now_ms(), id],
+            )
+            .db()?;
             Ok(())
         })
     }
@@ -607,7 +694,10 @@ impl TrackingStore for SqliteStore {
             let exp = self.load_experiment(tx, id)?;
             Self::check_experiment_active(&exp)?;
             let n = tx
-                .execute("DELETE FROM experiment_tags WHERE experiment_id = ?1 AND key = ?2", params![id, key])
+                .execute(
+                    "DELETE FROM experiment_tags WHERE experiment_id = ?1 AND key = ?2",
+                    params![id, key],
+                )
                 .db()?;
             if n == 0 {
                 return Err(MlflowError::not_found(format!(
@@ -632,7 +722,10 @@ impl TrackingStore for SqliteStore {
     ) -> Result<Run> {
         let exp_id = parse_exp_id(experiment_id)?;
         tags.iter().try_for_each(V::validate_tag)?;
-        let tag_name = tags.iter().find(|t| t.key == T::RUN_NAME).map(|t| t.value.as_str());
+        let tag_name = tags
+            .iter()
+            .find(|t| t.key == T::RUN_NAME)
+            .map(|t| t.value.as_str());
         let run_name = match (run_name.filter(|s| !s.is_empty()), tag_name) {
             (Some(a), Some(b)) if a != b => {
                 return Err(MlflowError::invalid(format!(
@@ -689,10 +782,18 @@ impl TrackingStore for SqliteStore {
             let info = self.load_run_info(tx, run_id)?;
             Self::check_run_active(&info)?;
             if let Some(s) = status {
-                tx.execute("UPDATE runs SET status = ?1 WHERE run_uuid = ?2", params![s, run_id]).db()?;
+                tx.execute(
+                    "UPDATE runs SET status = ?1 WHERE run_uuid = ?2",
+                    params![s, run_id],
+                )
+                .db()?;
             }
             if let Some(t) = end_time {
-                tx.execute("UPDATE runs SET end_time = ?1 WHERE run_uuid = ?2", params![t, run_id]).db()?;
+                tx.execute(
+                    "UPDATE runs SET end_time = ?1 WHERE run_uuid = ?2",
+                    params![t, run_id],
+                )
+                .db()?;
             }
             if let Some(n) = run_name.filter(|n| !n.is_empty()) {
                 Self::write_tags(tx, run_id, &[KeyValue::new(T::RUN_NAME, n)])?;
@@ -725,7 +826,13 @@ impl TrackingStore for SqliteStore {
         })
     }
 
-    fn log_batch(&self, run_id: &str, metrics: &[Metric], params_: &[Param], tags: &[RunTag]) -> Result<()> {
+    fn log_batch(
+        &self,
+        run_id: &str,
+        metrics: &[Metric],
+        params_: &[Param],
+        tags: &[RunTag],
+    ) -> Result<()> {
         V::validate_batch(metrics, params_, tags)?;
         self.write(|tx| {
             let info = self.load_run_info(tx, run_id)?;
@@ -742,9 +849,16 @@ impl TrackingStore for SqliteStore {
         self.write(|tx| {
             let info = self.load_run_info(tx, run_id)?;
             Self::check_run_active(&info)?;
-            let n = tx.execute("DELETE FROM tags WHERE run_uuid = ?1 AND key = ?2", params![run_id, key]).db()?;
+            let n = tx
+                .execute(
+                    "DELETE FROM tags WHERE run_uuid = ?1 AND key = ?2",
+                    params![run_id, key],
+                )
+                .db()?;
             if n == 0 {
-                return Err(MlflowError::not_found(format!("No tag with name: {key} in run with id {run_id}")));
+                return Err(MlflowError::not_found(format!(
+                    "No tag with name: {key} in run with id {run_id}"
+                )));
             }
             Ok(())
         })
@@ -872,7 +986,11 @@ impl TrackingStore for SqliteStore {
         let clauses = search::parse_run_filter(&req.filter)?;
         let order = search::parse_run_order_by(&req.order_by)?;
         let offset = search::parse_page_token(req.page_token.as_deref())?;
-        let exp_ids: Vec<i64> = req.experiment_ids.iter().map(|s| parse_exp_id(s)).collect::<Result<_>>()?;
+        let exp_ids: Vec<i64> = req
+            .experiment_ids
+            .iter()
+            .map(|s| parse_exp_id(s))
+            .collect::<Result<_>>()?;
         if exp_ids.is_empty() {
             return Ok(Page::default());
         }
@@ -893,7 +1011,11 @@ impl TrackingStore for SqliteStore {
                         "artifact_uri" => "r.artifact_uri",
                         "start_time" => "r.start_time",
                         "end_time" => "r.end_time",
-                        k => return Err(MlflowError::invalid(format!("Invalid attribute key '{k}'"))),
+                        k => {
+                            return Err(MlflowError::invalid(format!(
+                                "Invalid attribute key '{k}'"
+                            )))
+                        }
                     };
                     order_sql.push(format!("({col} IS NULL) ASC, {col} {dir}"));
                 }
@@ -907,15 +1029,24 @@ impl TrackingStore for SqliteStore {
                     ));
                 }
                 Entity::Param | Entity::Tag => {
-                    let table = if o.entity == Entity::Param { "params" } else { "tags" };
-                    joins.push_str(&format!(" LEFT JOIN {table} o{i} ON o{i}.run_uuid = r.run_uuid AND o{i}.key = ?"));
+                    let table = if o.entity == Entity::Param {
+                        "params"
+                    } else {
+                        "tags"
+                    };
+                    joins.push_str(&format!(
+                        " LEFT JOIN {table} o{i} ON o{i}.run_uuid = r.run_uuid AND o{i}.key = ?"
+                    ));
                     join_params.push(text(&o.key));
                     order_sql.push(format!("(o{i}.value IS NULL) ASC, o{i}.value {dir}"));
                 }
                 Entity::Dataset => unreachable!("validated"),
             }
         }
-        if !order.iter().any(|o| o.entity == Entity::Attribute && o.key == "start_time") {
+        if !order
+            .iter()
+            .any(|o| o.entity == Entity::Attribute && o.key == "start_time")
+        {
             order_sql.push("r.start_time DESC".into());
         }
         order_sql.push("r.run_uuid ASC".into());
@@ -939,8 +1070,11 @@ impl TrackingStore for SqliteStore {
         params.push(SqlValue::Integer(offset as i64));
         self.read(|c| {
             let mut st = c.prepare(&sql).db()?;
-            let infos: Vec<RunInfo> =
-                st.query_map(params_from_iter(params.iter()), run_info_from_row).db()?.collect::<rusqlite::Result<_>>().db()?;
+            let infos: Vec<RunInfo> = st
+                .query_map(params_from_iter(params.iter()), run_info_from_row)
+                .db()?
+                .collect::<rusqlite::Result<_>>()
+                .db()?;
             let n = infos.len();
             let runs = self.hydrate_runs(c, infos)?;
             let next = (n == max && max > 0).then(|| search::create_page_token(offset + max));
@@ -948,10 +1082,19 @@ impl TrackingStore for SqliteStore {
         })
     }
 
-    fn log_inputs(&self, run_id: &str, datasets: &[DatasetInput], models: &[ModelInput]) -> Result<()> {
+    fn log_inputs(
+        &self,
+        run_id: &str,
+        datasets: &[DatasetInput],
+        models: &[ModelInput],
+    ) -> Result<()> {
         for d in datasets {
             V::validate_length("Dataset name", V::MAX_DATASET_NAME_SIZE, &d.dataset.name)?;
-            V::validate_length("Dataset digest", V::MAX_DATASET_DIGEST_SIZE, &d.dataset.digest)?;
+            V::validate_length(
+                "Dataset digest",
+                V::MAX_DATASET_DIGEST_SIZE,
+                &d.dataset.digest,
+            )?;
             for t in &d.tags {
                 V::validate_length("Input tag key", V::MAX_INPUT_TAG_KEY_SIZE, &t.key)?;
                 V::validate_length("Input tag value", V::MAX_INPUT_TAG_VALUE_SIZE, &t.value)?;
@@ -1038,7 +1181,10 @@ impl TrackingStore for SqliteStore {
     }
 
     fn search_datasets(&self, experiment_ids: &[String]) -> Result<Vec<DatasetSummary>> {
-        let ids: Vec<i64> = experiment_ids.iter().map(|s| parse_exp_id(s)).collect::<Result<_>>()?;
+        let ids: Vec<i64> = experiment_ids
+            .iter()
+            .map(|s| parse_exp_id(s))
+            .collect::<Result<_>>()?;
         if ids.is_empty() {
             return Ok(vec![]);
         }
@@ -1073,19 +1219,31 @@ impl TrackingStore for SqliteStore {
     fn get_logged_model(&self, model_id: &str) -> Result<LoggedModel> {
         self.read(|c| self.lm_load(c, model_id))
     }
-    fn finalize_logged_model(&self, model_id: &str, status: LoggedModelStatus) -> Result<LoggedModel> {
+    fn finalize_logged_model(
+        &self,
+        model_id: &str,
+        status: LoggedModelStatus,
+    ) -> Result<LoggedModel> {
         self.lm_finalize(model_id, status)
     }
     fn delete_logged_model(&self, model_id: &str) -> Result<()> {
         self.lm_delete(model_id)
     }
-    fn set_logged_model_tags(&self, model_id: &str, tags: &[LoggedModelTag]) -> Result<LoggedModel> {
+    fn set_logged_model_tags(
+        &self,
+        model_id: &str,
+        tags: &[LoggedModelTag],
+    ) -> Result<LoggedModel> {
         self.lm_set_tags(model_id, tags)
     }
     fn delete_logged_model_tag(&self, model_id: &str, key: &str) -> Result<()> {
         self.lm_delete_tag(model_id, key)
     }
-    fn log_logged_model_params(&self, model_id: &str, params: &[LoggedModelParameter]) -> Result<()> {
+    fn log_logged_model_params(
+        &self,
+        model_id: &str,
+        params: &[LoggedModelParameter],
+    ) -> Result<()> {
         self.lm_log_params(model_id, params)
     }
     fn search_logged_models(&self, req: &SearchLoggedModels) -> Result<Page<LoggedModel>> {

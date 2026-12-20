@@ -3,9 +3,9 @@
 //! Every user value is bound as a parameter (never interpolated), so filters
 //! cannot inject SQL. Column/table names only come from fixed whitelists.
 
-use rusqlite::types::Value as SqlValue;
 use ruflow_core::error::{MlflowError, Result};
 use ruflow_core::search::{Clause, Op, Value};
+use rusqlite::types::Value as SqlValue;
 
 /// A SQL boolean expression plus its bound parameters.
 #[derive(Default, Debug)]
@@ -41,7 +41,10 @@ pub(crate) fn string_cmp(col: &str, op: Op, value: &Value) -> Result<(String, Ve
                 return Ok((if op == Op::In { "0".into() } else { "1".into() }, vec![]));
             }
             let ph = super::placeholders(items.len());
-            (format!("{col} {} ({ph})", op.sql()), items.iter().map(|s| text(s)).collect())
+            (
+                format!("{col} {} ({ph})", op.sql()),
+                items.iter().map(|s| text(s)).collect(),
+            )
         }
         (Op::ILike, Value::Str(s)) => (format!("lower({col}) LIKE lower(?)"), vec![text(s)]),
         (Op::Eq | Op::Ne | Op::Like | Op::Lt | Op::Le | Op::Gt | Op::Ge, Value::Str(s)) => {
@@ -49,7 +52,12 @@ pub(crate) fn string_cmp(col: &str, op: Op, value: &Value) -> Result<(String, Ve
         }
         (Op::IsNull, _) => (format!("{col} IS NULL"), vec![]),
         (Op::IsNotNull, _) => (format!("{col} IS NOT NULL"), vec![]),
-        _ => return Err(MlflowError::invalid(format!("Invalid comparison {} for value {value:?}", op.sql()))),
+        _ => {
+            return Err(MlflowError::invalid(format!(
+                "Invalid comparison {} for value {value:?}",
+                op.sql()
+            )))
+        }
     })
 }
 
@@ -59,9 +67,16 @@ pub(crate) fn num_cmp(col: &str, op: Op, value: &Value) -> Result<(String, Vec<S
         .as_num()
         .ok_or_else(|| MlflowError::invalid(format!("Expected a numeric value, got {value:?}")))?;
     if !matches!(op, Op::Eq | Op::Ne | Op::Lt | Op::Le | Op::Gt | Op::Ge) {
-        return Err(MlflowError::invalid(format!("Invalid numeric comparator {}", op.sql())));
+        return Err(MlflowError::invalid(format!(
+            "Invalid numeric comparator {}",
+            op.sql()
+        )));
     }
-    let p = if v.fract() == 0.0 && v.abs() < 9.0e15 { SqlValue::Integer(v as i64) } else { SqlValue::Real(v) };
+    let p = if v.fract() == 0.0 && v.abs() < 9.0e15 {
+        SqlValue::Integer(v as i64)
+    } else {
+        SqlValue::Real(v)
+    };
     Ok((format!("{col} {} ?", op.sql()), vec![p]))
 }
 
@@ -78,8 +93,12 @@ pub(crate) fn kv_subquery(
 ) -> Result<(String, Vec<SqlValue>)> {
     let mut params = vec![text(&clause.key)];
     let sql = match clause.op {
-        Op::IsNull => format!("{id_col} NOT IN (SELECT {fk} FROM {table} WHERE {key_col} = ?{extra_where})"),
-        Op::IsNotNull => format!("{id_col} IN (SELECT {fk} FROM {table} WHERE {key_col} = ?{extra_where})"),
+        Op::IsNull => {
+            format!("{id_col} NOT IN (SELECT {fk} FROM {table} WHERE {key_col} = ?{extra_where})")
+        }
+        Op::IsNotNull => {
+            format!("{id_col} IN (SELECT {fk} FROM {table} WHERE {key_col} = ?{extra_where})")
+        }
         _ => {
             let (cmp, p) = if matches!(clause.value, Value::Num(_)) {
                 num_cmp(val_col, clause.op, &clause.value)?
@@ -87,7 +106,9 @@ pub(crate) fn kv_subquery(
                 string_cmp(val_col, clause.op, &clause.value)?
             };
             params.extend(p);
-            format!("{id_col} IN (SELECT {fk} FROM {table} WHERE {key_col} = ?{extra_where} AND {cmp})")
+            format!(
+                "{id_col} IN (SELECT {fk} FROM {table} WHERE {key_col} = ?{extra_where} AND {cmp})"
+            )
         }
     };
     Ok((sql, params))
@@ -122,7 +143,11 @@ pub(crate) fn run_filter(clauses: &[Clause]) -> Result<SqlExpr> {
                     "artifact_uri" => "r.artifact_uri",
                     "start_time" => "r.start_time",
                     "end_time" => "r.end_time",
-                    other => return Err(MlflowError::invalid(format!("Invalid attribute key '{other}'"))),
+                    other => {
+                        return Err(MlflowError::invalid(format!(
+                            "Invalid attribute key '{other}'"
+                        )))
+                    }
                 };
                 if matches!(c.key.as_str(), "start_time" | "end_time") {
                     num_cmp(col, c.op, &c.value)?

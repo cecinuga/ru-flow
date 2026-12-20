@@ -4,14 +4,14 @@
 
 use super::search_sql::{self, text, SqlExpr};
 use super::{placeholders, DbExt, SqliteStore};
-use rusqlite::types::Value as SqlValue;
-use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use ruflow_core::entities::*;
 use ruflow_core::error::{MlflowError, Result};
 use ruflow_core::search::{self, Clause, Entity, Op, Value};
 use ruflow_core::store::*;
 use ruflow_core::util::{new_id, now_ms};
 use ruflow_core::{tags as T, validation as V};
+use rusqlite::types::Value as SqlValue;
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use std::collections::HashMap;
 
 /// Stage MLflow uses to soft-delete model versions.
@@ -21,7 +21,9 @@ const ACTIVE_STAGES: &[&str] = &["Staging", "Production"];
 
 fn parse_version(v: &str) -> Result<i64> {
     v.trim().parse::<i64>().map_err(|_| {
-        MlflowError::invalid(format!("Parameter 'version' must be an integer, got '{v}'."))
+        MlflowError::invalid(format!(
+            "Parameter 'version' must be an integer, got '{v}'."
+        ))
     })
 }
 
@@ -45,15 +47,22 @@ fn mv_from_row(r: &rusqlite::Row) -> rusqlite::Result<ModelVersion> {
         last_updated_timestamp: r.get(3)?,
         description: Some(r.get::<_, Option<String>>(4)?.unwrap_or_default()),
         user_id: r.get(5)?,
-        current_stage: Some(r.get::<_, Option<String>>(6)?.unwrap_or_else(|| STAGE_NONE.into())),
+        current_stage: Some(
+            r.get::<_, Option<String>>(6)?
+                .unwrap_or_else(|| STAGE_NONE.into()),
+        ),
         source: r.get(7)?,
         run_id: Some(r.get::<_, Option<String>>(8)?.unwrap_or_default()),
-        status: Some(r.get::<_, Option<String>>(9)?.unwrap_or_else(|| "READY".into())),
+        status: Some(
+            r.get::<_, Option<String>>(9)?
+                .unwrap_or_else(|| "READY".into()),
+        ),
         status_message: r.get(10)?,
         run_link: Some(r.get::<_, Option<String>>(11)?.unwrap_or_default()),
-        model_id: r
-            .get::<_, Option<String>>(7)?
-            .and_then(|s| s.strip_prefix("models:/m-").map(|id| format!("m-{}", id.split('/').next().unwrap_or(id)))),
+        model_id: r.get::<_, Option<String>>(7)?.and_then(|s| {
+            s.strip_prefix("models:/m-")
+                .map(|id| format!("m-{}", id.split('/').next().unwrap_or(id)))
+        }),
         ..Default::default()
     })
 }
@@ -90,7 +99,11 @@ impl SqliteStore {
         if models.is_empty() {
             return Ok(());
         }
-        let idx: HashMap<String, usize> = models.iter().enumerate().map(|(i, m)| (m.name.clone(), i)).collect();
+        let idx: HashMap<String, usize> = models
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (m.name.clone(), i))
+            .collect();
         let names: Vec<String> = models.iter().map(|m| m.name.clone()).collect();
         for chunk in names.chunks(400) {
             let ph = placeholders(chunk.len());
@@ -103,12 +116,18 @@ impl SqliteStore {
                 .db()?;
             for row in st
                 .query_map(params_from_iter(p.iter()), |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?))
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                    ))
                 })
                 .db()?
             {
                 let (n, k, v) = row.db()?;
-                models[idx[&n]].tags.push(KeyValue::new(k, v.unwrap_or_default()));
+                models[idx[&n]]
+                    .tags
+                    .push(KeyValue::new(k, v.unwrap_or_default()));
             }
             let mut st = c
                 .prepare(&format!(
@@ -117,12 +136,19 @@ impl SqliteStore {
                 .db()?;
             for row in st
                 .query_map(params_from_iter(p.iter()), |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
                 })
                 .db()?
             {
                 let (n, a, v) = row.db()?;
-                models[idx[&n]].aliases.push(RegisteredModelAlias { alias: a, version: v.to_string() });
+                models[idx[&n]].aliases.push(RegisteredModelAlias {
+                    alias: a,
+                    version: v.to_string(),
+                });
             }
             // latest version per stage
             let mut st = c
@@ -174,8 +200,11 @@ impl SqliteStore {
         if versions.is_empty() {
             return Ok(());
         }
-        let idx: HashMap<(String, String), usize> =
-            versions.iter().enumerate().map(|(i, v)| ((v.name.clone(), v.version.clone()), i)).collect();
+        let idx: HashMap<(String, String), usize> = versions
+            .iter()
+            .enumerate()
+            .map(|(i, v)| ((v.name.clone(), v.version.clone()), i))
+            .collect();
         let mut names: Vec<&str> = versions.iter().map(|v| v.name.as_str()).collect();
         names.sort();
         names.dedup();
@@ -191,13 +220,20 @@ impl SqliteStore {
                 .db()?;
             for row in st
                 .query_map(params_from_iter(p.iter()), |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?))
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, Option<String>>(3)?,
+                    ))
                 })
                 .db()?
             {
                 let (n, ver, k, v) = row.db()?;
                 if let Some(&i) = idx.get(&(n, ver.to_string())) {
-                    versions[i].tags.push(KeyValue::new(k, v.unwrap_or_default()));
+                    versions[i]
+                        .tags
+                        .push(KeyValue::new(k, v.unwrap_or_default()));
                 }
             }
             let mut st = c
@@ -207,7 +243,11 @@ impl SqliteStore {
                 .db()?;
             for row in st
                 .query_map(params_from_iter(p.iter()), |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?))
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
                 })
                 .db()?
             {
@@ -245,7 +285,11 @@ impl SqliteStore {
         } else {
             format!("{prefix}.name")
         };
-        let tag_id = if versions { "(name || char(1) || version)" } else { "name" };
+        let tag_id = if versions {
+            "(name || char(1) || version)"
+        } else {
+            "name"
+        };
         for c in clauses {
             if c.entity == Entity::Tag && c.key == T::PROMPT_IS_PROMPT && !prompts {
                 continue; // replaced by the prompt anti-join below
@@ -253,27 +297,53 @@ impl SqliteStore {
             let (sql, p) = match c.entity {
                 Entity::Attribute => match c.key.as_str() {
                     "name" => search_sql::string_cmp(&format!("{prefix}.name"), c.op, &c.value)?,
-                    "run_id" => search_sql::string_cmp(&format!("{prefix}.run_id"), c.op, &c.value)?,
-                    "source_path" => search_sql::string_cmp(&format!("{prefix}.source"), c.op, &c.value)?,
-                    "version_number" => search_sql::num_cmp(&format!("{prefix}.version"), c.op, &c.value)?,
+                    "run_id" => {
+                        search_sql::string_cmp(&format!("{prefix}.run_id"), c.op, &c.value)?
+                    }
+                    "source_path" => {
+                        search_sql::string_cmp(&format!("{prefix}.source"), c.op, &c.value)?
+                    }
+                    "version_number" => {
+                        search_sql::num_cmp(&format!("{prefix}.version"), c.op, &c.value)?
+                    }
                     k => return Err(MlflowError::invalid(format!("Invalid attribute name: {k}"))),
                 },
                 Entity::Tag => {
                     if !matches!(c.op, Op::Eq | Op::Ne | Op::Like | Op::ILike) {
-                        return Err(MlflowError::invalid(format!("Invalid comparator for tag: {}", c.op.sql())));
+                        return Err(MlflowError::invalid(format!(
+                            "Invalid comparator for tag: {}",
+                            c.op.sql()
+                        )));
                     }
-                    search_sql::kv_subquery(&id_expr, tag_table, tag_id, "key", "value", c, " AND workspace = ?")
-                        .map(|(s, mut p)| {
-                            // `kv_subquery` params are [key, value...]; add the workspace right after key.
-                            p.insert(1, text(&self.workspace));
-                            (s, p)
-                        })?
+                    search_sql::kv_subquery(
+                        &id_expr,
+                        tag_table,
+                        tag_id,
+                        "key",
+                        "value",
+                        c,
+                        " AND workspace = ?",
+                    )
+                    .map(|(s, mut p)| {
+                        // `kv_subquery` params are [key, value...]; add the workspace right after key.
+                        p.insert(1, text(&self.workspace));
+                        (s, p)
+                    })?
                 }
-                other => return Err(MlflowError::invalid(format!("Invalid token type: {}", other.name()))),
+                other => {
+                    return Err(MlflowError::invalid(format!(
+                        "Invalid token type: {}",
+                        other.name()
+                    )))
+                }
             };
             e.push(sql, p);
         }
-        let prompt_tbl = if versions { "registered_model_tags" } else { tag_table };
+        let prompt_tbl = if versions {
+            "registered_model_tags"
+        } else {
+            tag_table
+        };
         let anti = format!(
             "{prefix}.name {} (SELECT name FROM {prompt_tbl} WHERE workspace = ? AND key = '{}' AND value = 'true')",
             if prompts { "IN" } else { "NOT IN" },
@@ -355,7 +425,11 @@ impl RegistryStore for SqliteStore {
         })
     }
 
-    fn update_registered_model(&self, name: &str, description: Option<&str>) -> Result<RegisteredModel> {
+    fn update_registered_model(
+        &self,
+        name: &str,
+        description: Option<&str>,
+    ) -> Result<RegisteredModel> {
         let now = now_ms();
         self.write(|tx| {
             self.rm_load(tx, name)?;
@@ -371,15 +445,23 @@ impl RegistryStore for SqliteStore {
     fn delete_registered_model(&self, name: &str) -> Result<()> {
         self.write(|tx| {
             self.rm_load(tx, name)?;
-            for table in ["model_version_tags", "registered_model_aliases", "model_versions", "registered_model_tags"] {
+            for table in [
+                "model_version_tags",
+                "registered_model_aliases",
+                "model_versions",
+                "registered_model_tags",
+            ] {
                 tx.execute(
                     &format!("DELETE FROM {table} WHERE workspace = ?1 AND name = ?2"),
                     params![self.workspace, name],
                 )
                 .db()?;
             }
-            tx.execute("DELETE FROM registered_models WHERE workspace = ?1 AND name = ?2", params![self.workspace, name])
-                .db()?;
+            tx.execute(
+                "DELETE FROM registered_models WHERE workspace = ?1 AND name = ?2",
+                params![self.workspace, name],
+            )
+            .db()?;
             Ok(())
         })
     }
@@ -389,14 +471,24 @@ impl RegistryStore for SqliteStore {
     }
 
     fn search_registered_models(&self, req: &SearchRegistry) -> Result<Page<RegisteredModel>> {
-        let max = req.max_results.unwrap_or(SEARCH_REGISTERED_MODEL_MAX_RESULTS_DEFAULT);
+        let max = req
+            .max_results
+            .unwrap_or(SEARCH_REGISTERED_MODEL_MAX_RESULTS_DEFAULT);
         if max > 1000 {
             return Err(MlflowError::invalid(format!(
                 "Invalid value for request parameter max_results. It must be at most 1000, but got value {max}"
             )));
         }
         let clauses = search::parse_registered_model_filter(&req.filter)?;
-        let order = search::parse_attr_order_by(&req.order_by, &["name", "creation_timestamp", "last_updated_timestamp", "timestamp"])?;
+        let order = search::parse_attr_order_by(
+            &req.order_by,
+            &[
+                "name",
+                "creation_timestamp",
+                "last_updated_timestamp",
+                "timestamp",
+            ],
+        )?;
         let offset = search::parse_page_token(req.page_token.as_deref())?;
         let e = self.registry_filter(&clauses, "m", "registered_model_tags", false)?;
         let mut order_sql: Vec<String> = order
@@ -423,10 +515,14 @@ impl RegistryStore for SqliteStore {
         p.push(SqlValue::Integer(offset as i64));
         self.read(|c| {
             let mut st = c.prepare(&sql).db()?;
-            let mut models: Vec<RegisteredModel> =
-                st.query_map(params_from_iter(p.iter()), rm_from_row).db()?.collect::<rusqlite::Result<_>>().db()?;
+            let mut models: Vec<RegisteredModel> = st
+                .query_map(params_from_iter(p.iter()), rm_from_row)
+                .db()?
+                .collect::<rusqlite::Result<_>>()
+                .db()?;
             self.rm_hydrate(c, &mut models)?;
-            let next = (models.len() == max && max > 0).then(|| search::create_page_token(offset + max));
+            let next =
+                (models.len() == max && max > 0).then(|| search::create_page_token(offset + max));
             Ok(Page::new(models, next))
         })
     }
@@ -437,7 +533,11 @@ impl RegistryStore for SqliteStore {
         } else {
             stages
                 .iter()
-                .map(|s| canonical_stage(s).ok_or_else(|| MlflowError::invalid(format!("Invalid Model Version stage: {s}"))))
+                .map(|s| {
+                    canonical_stage(s).ok_or_else(|| {
+                        MlflowError::invalid(format!("Invalid Model Version stage: {s}"))
+                    })
+                })
                 .collect::<Result<_>>()?
         };
         self.read(|c| {
@@ -445,7 +545,11 @@ impl RegistryStore for SqliteStore {
             let mut out: Vec<ModelVersion> = rm
                 .latest_versions
                 .into_iter()
-                .filter(|v| v.current_stage.as_deref().is_some_and(|s| wanted.contains(&s)))
+                .filter(|v| {
+                    v.current_stage
+                        .as_deref()
+                        .is_some_and(|s| wanted.contains(&s))
+                })
                 .collect();
             out.sort_by_key(|v| v.version.parse::<i64>().unwrap_or(0));
             Ok(out)
@@ -526,7 +630,12 @@ impl RegistryStore for SqliteStore {
         })
     }
 
-    fn update_model_version(&self, name: &str, version: &str, description: Option<&str>) -> Result<ModelVersion> {
+    fn update_model_version(
+        &self,
+        name: &str,
+        version: &str,
+        description: Option<&str>,
+    ) -> Result<ModelVersion> {
         let now = now_ms();
         self.write(|tx| {
             self.mv_load(tx, name, version)?;
@@ -547,7 +656,9 @@ impl RegistryStore for SqliteStore {
         archive_existing_versions: bool,
     ) -> Result<ModelVersion> {
         let stage = canonical_stage(stage).ok_or_else(|| {
-            MlflowError::invalid(format!("Invalid Model Version stage: {stage}. Value must be one of {STAGES:?}."))
+            MlflowError::invalid(format!(
+                "Invalid Model Version stage: {stage}. Value must be one of {STAGES:?}."
+            ))
         })?;
         if archive_existing_versions && !ACTIVE_STAGES.contains(&stage) {
             return Err(MlflowError::invalid(format!(
@@ -619,14 +730,24 @@ impl RegistryStore for SqliteStore {
     }
 
     fn search_model_versions(&self, req: &SearchRegistry) -> Result<Page<ModelVersion>> {
-        let max = req.max_results.unwrap_or(SEARCH_MODEL_VERSION_MAX_RESULTS_DEFAULT);
+        let max = req
+            .max_results
+            .unwrap_or(SEARCH_MODEL_VERSION_MAX_RESULTS_DEFAULT);
         if max > 200_000 {
-            return Err(MlflowError::invalid(format!("max_results must be at most 200000, got {max}")));
+            return Err(MlflowError::invalid(format!(
+                "max_results must be at most 200000, got {max}"
+            )));
         }
         let clauses = search::parse_model_version_filter(&req.filter)?;
         let order = search::parse_attr_order_by(
             &req.order_by,
-            &["name", "version_number", "creation_timestamp", "last_updated_timestamp", "timestamp"],
+            &[
+                "name",
+                "version_number",
+                "creation_timestamp",
+                "last_updated_timestamp",
+                "timestamp",
+            ],
         )?;
         let offset = search::parse_page_token(req.page_token.as_deref())?;
         let mut e = self.registry_filter(&clauses, "v", "model_version_tags", true)?;
@@ -658,15 +779,24 @@ impl RegistryStore for SqliteStore {
         p.push(SqlValue::Integer(offset as i64));
         self.read(|c| {
             let mut st = c.prepare(&sql).db()?;
-            let mut versions: Vec<ModelVersion> =
-                st.query_map(params_from_iter(p.iter()), mv_from_row).db()?.collect::<rusqlite::Result<_>>().db()?;
+            let mut versions: Vec<ModelVersion> = st
+                .query_map(params_from_iter(p.iter()), mv_from_row)
+                .db()?
+                .collect::<rusqlite::Result<_>>()
+                .db()?;
             self.mv_hydrate(c, &mut versions)?;
-            let next = (versions.len() == max && max > 0).then(|| search::create_page_token(offset + max));
+            let next =
+                (versions.len() == max && max > 0).then(|| search::create_page_token(offset + max));
             Ok(Page::new(versions, next))
         })
     }
 
-    fn set_model_version_tag(&self, name: &str, version: &str, tag: &ModelVersionTag) -> Result<()> {
+    fn set_model_version_tag(
+        &self,
+        name: &str,
+        version: &str,
+        tag: &ModelVersionTag,
+    ) -> Result<()> {
         V::validate_registry_tag(tag)?;
         let ver = parse_version(version)?;
         self.write(|tx| {
@@ -746,7 +876,10 @@ impl RegistryStore for SqliteStore {
             return Err(MlflowError::invalid("Webhook name cannot be empty"));
         }
         if !(w.url.starts_with("http://") || w.url.starts_with("https://")) {
-            return Err(MlflowError::invalid(format!("Invalid webhook URL: '{}'", w.url)));
+            return Err(MlflowError::invalid(format!(
+                "Invalid webhook URL: '{}'",
+                w.url
+            )));
         }
         if w.events.is_empty() {
             return Err(MlflowError::invalid("Webhook events cannot be empty"));
@@ -784,7 +917,11 @@ impl RegistryStore for SqliteStore {
         self.read(|c| self.webhook_load(c, id))
     }
 
-    fn list_webhooks(&self, max_results: Option<usize>, page_token: Option<&str>) -> Result<Page<Webhook>> {
+    fn list_webhooks(
+        &self,
+        max_results: Option<usize>,
+        page_token: Option<&str>,
+    ) -> Result<Page<Webhook>> {
         let max = max_results.unwrap_or(100);
         let offset = search::parse_page_token(page_token)?;
         self.read(|c| {
@@ -840,7 +977,11 @@ impl RegistryStore for SqliteStore {
     fn delete_webhook(&self, id: &str) -> Result<()> {
         self.write(|tx| {
             self.webhook_load(tx, id)?;
-            tx.execute("UPDATE webhooks SET deleted_timestamp = ?1 WHERE webhook_id = ?2", params![now_ms(), id]).db()?;
+            tx.execute(
+                "UPDATE webhooks SET deleted_timestamp = ?1 WHERE webhook_id = ?2",
+                params![now_ms(), id],
+            )
+            .db()?;
             Ok(())
         })
     }
@@ -871,9 +1012,16 @@ impl SqliteStore {
             .optional()
             .db()?
             .ok_or_else(|| MlflowError::not_found(format!("Webhook with ID {id} not found")))?;
-        let mut st = c.prepare_cached("SELECT entity, action FROM webhook_events WHERE webhook_id = ?1").db()?;
+        let mut st = c
+            .prepare_cached("SELECT entity, action FROM webhook_events WHERE webhook_id = ?1")
+            .db()?;
         w.events = st
-            .query_map([id], |r| Ok(WebhookEvent { entity: r.get(0)?, action: r.get(1)? }))
+            .query_map([id], |r| {
+                Ok(WebhookEvent {
+                    entity: r.get(0)?,
+                    action: r.get(1)?,
+                })
+            })
             .db()?
             .collect::<rusqlite::Result<_>>()
             .db()?;

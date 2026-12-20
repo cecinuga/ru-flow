@@ -111,7 +111,10 @@ pub struct Clause {
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {
     /// `prefix.key` or bare `key`; `quoted` tells whether the key was quoted.
-    Ident { prefix: Option<String>, key: String },
+    Ident {
+        prefix: Option<String>,
+        key: String,
+    },
     Str(String),
     Num(f64),
     Op(Op),
@@ -149,7 +152,9 @@ fn read_quoted(chars: &[char], i: &mut usize, q: char) -> Result<String> {
         out.push(c);
         *i += 1;
     }
-    Err(MlflowError::invalid(format!("Unterminated quoted string starting with {q}")))
+    Err(MlflowError::invalid(format!(
+        "Unterminated quoted string starting with {q}"
+    )))
 }
 
 fn is_ident_start(c: char) -> bool {
@@ -221,7 +226,12 @@ fn lex(input: &str) -> Result<Vec<Tok>> {
                 let s = read_quoted(&chars, &mut i, '`')?;
                 out.push(split_ident(&s));
             }
-            c if c.is_ascii_digit() || ((c == '-' || c == '+' || c == '.') && chars.get(i + 1).is_some_and(|d| d.is_ascii_digit() || *d == '.')) => {
+            c if c.is_ascii_digit()
+                || ((c == '-' || c == '+' || c == '.')
+                    && chars
+                        .get(i + 1)
+                        .is_some_and(|d| d.is_ascii_digit() || *d == '.')) =>
+            {
                 let start = i;
                 i += 1;
                 while i < chars.len() {
@@ -253,7 +263,9 @@ fn lex(input: &str) -> Result<Vec<Tok>> {
                 if i < chars.len() && chars[i] == '.' {
                     i += 1;
                     let key = match chars.get(i) {
-                        Some(&q) if q == '"' || q == '\'' || q == '`' => read_quoted(&chars, &mut i, q)?,
+                        Some(&q) if q == '"' || q == '\'' || q == '`' => {
+                            read_quoted(&chars, &mut i, q)?
+                        }
                         _ => {
                             let ks = i;
                             while i < chars.len() && (is_ident_char(chars[i]) || chars[i] == '.') {
@@ -263,9 +275,14 @@ fn lex(input: &str) -> Result<Vec<Tok>> {
                         }
                     };
                     if key.is_empty() {
-                        return Err(MlflowError::invalid(format!("Invalid identifier '{word}.'")));
+                        return Err(MlflowError::invalid(format!(
+                            "Invalid identifier '{word}.'"
+                        )));
                     }
-                    out.push(Tok::Ident { prefix: Some(word), key });
+                    out.push(Tok::Ident {
+                        prefix: Some(word),
+                        key,
+                    });
                     continue;
                 }
                 match word.to_ascii_uppercase().as_str() {
@@ -277,10 +294,17 @@ fn lex(input: &str) -> Result<Vec<Tok>> {
                     "IN" => out.push(Tok::In),
                     "LIKE" => out.push(Tok::Op(Op::Like)),
                     "ILIKE" => out.push(Tok::Op(Op::ILike)),
-                    _ => out.push(Tok::Ident { prefix: None, key: word }),
+                    _ => out.push(Tok::Ident {
+                        prefix: None,
+                        key: word,
+                    }),
                 }
             }
-            _ => return Err(MlflowError::invalid(format!("Invalid character '{c}' in search filter"))),
+            _ => {
+                return Err(MlflowError::invalid(format!(
+                    "Invalid character '{c}' in search filter"
+                )))
+            }
         }
     }
     Ok(out)
@@ -290,9 +314,15 @@ fn split_ident(s: &str) -> Tok {
     match s.split_once('.') {
         Some((p, k)) if !p.is_empty() && !k.is_empty() => {
             let k = k.trim_matches(|c| c == '"' || c == '`' || c == '\'');
-            Tok::Ident { prefix: Some(p.to_string()), key: k.to_string() }
+            Tok::Ident {
+                prefix: Some(p.to_string()),
+                key: k.to_string(),
+            }
         }
-        _ => Tok::Ident { prefix: None, key: s.to_string() },
+        _ => Tok::Ident {
+            prefix: None,
+            key: s.to_string(),
+        },
     }
 }
 
@@ -383,7 +413,12 @@ pub fn parse_raw(filter: &str) -> Result<Vec<RawClause>> {
             }
             _ => return Err(err("expected a comparison operator")),
         };
-        out.push(RawClause { prefix, key, op, value });
+        out.push(RawClause {
+            prefix,
+            key,
+            op,
+            value,
+        });
         match toks.get(i) {
             None => break,
             Some(Tok::And) => {
@@ -459,7 +494,14 @@ fn check_ops(entity: &str, op: Op, allowed: &[Op]) -> Result<()> {
 }
 
 const NUMERIC_OPS: &[Op] = &[Op::Eq, Op::Ne, Op::Lt, Op::Le, Op::Gt, Op::Ge];
-const STRING_OPS: &[Op] = &[Op::Eq, Op::Ne, Op::Like, Op::ILike, Op::IsNull, Op::IsNotNull];
+const STRING_OPS: &[Op] = &[
+    Op::Eq,
+    Op::Ne,
+    Op::Like,
+    Op::ILike,
+    Op::IsNull,
+    Op::IsNotNull,
+];
 const STRING_ATTR_OPS: &[Op] = &[Op::Eq, Op::Ne, Op::Like, Op::ILike, Op::In, Op::NotIn];
 
 fn need_str(v: &Value, what: &str) -> Result<()> {
@@ -477,7 +519,9 @@ fn need_num(v: &Value, what: &str) -> Result<()> {
         Value::Str(s) => Err(MlflowError::invalid(format!(
             "Expected numeric value type for {what}. Found {s}"
         ))),
-        _ => Err(MlflowError::invalid(format!("Expected numeric value type for {what}."))),
+        _ => Err(MlflowError::invalid(format!(
+            "Expected numeric value type for {what}."
+        ))),
     }
 }
 
@@ -524,14 +568,25 @@ pub fn parse_run_filter(filter: &str) -> Result<Vec<Clause>> {
                 need_str(&raw.value, "dataset attributes")?;
             }
         }
-        out.push(Clause { entity, key, op: raw.op, value: raw.value });
+        out.push(Clause {
+            entity,
+            key,
+            op: raw.op,
+            value: raw.value,
+        });
     }
     Ok(out)
 }
 
 /// Validate a `search_experiments` filter (attributes name/creation_time/last_update_time + tags).
 pub fn parse_experiment_filter(filter: &str) -> Result<Vec<Clause>> {
-    generic_filter(filter, &["name", "experiment_id"], &["creation_time", "last_update_time"], true, false)
+    generic_filter(
+        filter,
+        &["name", "experiment_id"],
+        &["creation_time", "last_update_time"],
+        true,
+        false,
+    )
 }
 
 /// Validate a `search_registered_models` filter.
@@ -541,8 +596,13 @@ pub fn parse_registered_model_filter(filter: &str) -> Result<Vec<Clause>> {
 
 /// Validate a `search_model_versions` filter.
 pub fn parse_model_version_filter(filter: &str) -> Result<Vec<Clause>> {
-    let mut clauses =
-        generic_filter(filter, &["name", "run_id", "source_path"], &["version_number"], true, false)?;
+    let mut clauses = generic_filter(
+        filter,
+        &["name", "run_id", "source_path"],
+        &["version_number"],
+        true,
+        false,
+    )?;
     // MLflow allows `version_number = 1` but users often quote it.
     for c in &mut clauses {
         if c.key == "version_number" {
@@ -561,7 +621,11 @@ pub fn parse_logged_model_filter(filter: &str) -> Result<Vec<Clause>> {
     generic_filter(
         filter,
         &["name", "model_id", "model_type", "status", "source_run_id"],
-        &["creation_timestamp", "creation_time", "last_updated_timestamp"],
+        &[
+            "creation_timestamp",
+            "creation_time",
+            "last_updated_timestamp",
+        ],
         true,
         true,
     )
@@ -618,7 +682,12 @@ fn generic_filter(
                 )))
             }
         }
-        out.push(Clause { entity, key: raw.key, op: raw.op, value: raw.value });
+        out.push(Clause {
+            entity,
+            key: raw.key,
+            op: raw.op,
+            value: raw.value,
+        });
     }
     Ok(out)
 }
@@ -639,7 +708,11 @@ pub fn parse_order_by(clause: &str) -> Result<OrderBy> {
     let toks = lex(clause)?;
     let (prefix, key, rest) = match toks.as_slice() {
         [Tok::Ident { prefix, key }, rest @ ..] => (prefix.clone(), key.clone(), rest),
-        _ => return Err(MlflowError::invalid(format!("Invalid order_by clause '{clause}'"))),
+        _ => {
+            return Err(MlflowError::invalid(format!(
+                "Invalid order_by clause '{clause}'"
+            )))
+        }
     };
     let ascending = match rest {
         [] => true,
@@ -652,8 +725,16 @@ pub fn parse_order_by(clause: &str) -> Result<OrderBy> {
         }
     };
     let entity = entity_of(prefix.as_deref())?;
-    let key = if entity == Entity::Attribute { translate_run_attr(&key).to_string() } else { key };
-    Ok(OrderBy { entity, key, ascending })
+    let key = if entity == Entity::Attribute {
+        translate_run_attr(&key).to_string()
+    } else {
+        key
+    };
+    Ok(OrderBy {
+        entity,
+        key,
+        ascending,
+    })
 }
 
 /// Validate run `order_by` clauses (attributes, metrics, params, tags) and reject duplicates.
@@ -662,7 +743,9 @@ pub fn parse_run_order_by(list: &[String]) -> Result<Vec<OrderBy>> {
     for s in list {
         let ob = parse_order_by(s)?;
         if ob.entity == Entity::Dataset {
-            return Err(MlflowError::invalid(format!("Invalid order_by entity type 'dataset' in '{s}'")));
+            return Err(MlflowError::invalid(format!(
+                "Invalid order_by entity type 'dataset' in '{s}'"
+            )));
         }
         if ob.entity == Entity::Attribute
             && !RUN_STRING_ATTRS.contains(&ob.key.as_str())
@@ -676,7 +759,9 @@ pub fn parse_run_order_by(list: &[String]) -> Result<Vec<OrderBy>> {
             )));
         }
         if out.iter().any(|o| o.entity == ob.entity && o.key == ob.key) {
-            return Err(MlflowError::invalid(format!("`order_by` contains duplicate fields: {list:?}")));
+            return Err(MlflowError::invalid(format!(
+                "`order_by` contains duplicate fields: {list:?}"
+            )));
         }
         out.push(ob);
     }
@@ -695,7 +780,9 @@ pub fn parse_attr_order_by(list: &[String], valid: &[&str]) -> Result<Vec<OrderB
             )));
         }
         if out.iter().any(|o| o.key == ob.key) {
-            return Err(MlflowError::invalid(format!("`order_by` contains duplicate fields: {list:?}")));
+            return Err(MlflowError::invalid(format!(
+                "`order_by` contains duplicate fields: {list:?}"
+            )));
         }
         out.push(ob);
     }
@@ -724,14 +811,16 @@ pub fn parse_page_token(token: Option<&str>) -> Result<usize> {
         .map_err(|_| MlflowError::invalid("Invalid page token, could not base64-decode"))?;
     let v: serde_json::Value = serde_json::from_slice(&bytes)
         .map_err(|_| MlflowError::invalid("Invalid page token, decoded value is not valid JSON"))?;
-    let off = v
-        .get("offset")
-        .ok_or_else(|| MlflowError::invalid("Invalid page token, parsed value missing 'offset' field"))?;
+    let off = v.get("offset").ok_or_else(|| {
+        MlflowError::invalid("Invalid page token, parsed value missing 'offset' field")
+    })?;
     let off = off
         .as_i64()
         .ok_or_else(|| MlflowError::invalid("Invalid page token, offset must be an integer"))?;
     if off < 0 {
-        return Err(MlflowError::invalid("Invalid page token, offset must be a positive integer"));
+        return Err(MlflowError::invalid(
+            "Invalid page token, offset must be a positive integer",
+        ));
     }
     Ok(off as usize)
 }
@@ -739,7 +828,10 @@ pub fn parse_page_token(token: Option<&str>) -> Result<usize> {
 /// Apply SQL LIKE semantics (`%`, `_`) in memory. Used for non-SQL backends.
 pub fn like_match(value: &str, pattern: &str, case_insensitive: bool) -> bool {
     let (v, p): (Vec<char>, Vec<char>) = if case_insensitive {
-        (value.to_lowercase().chars().collect(), pattern.to_lowercase().chars().collect())
+        (
+            value.to_lowercase().chars().collect(),
+            pattern.to_lowercase().chars().collect(),
+        )
     } else {
         (value.chars().collect(), pattern.chars().collect())
     };
@@ -816,16 +908,30 @@ mod tests {
     fn parses_mlflow_examples() {
         let c = parse_run_filter("metrics.loss < 0.6 and params.opt = 'adam'").unwrap();
         assert_eq!(c.len(), 2);
-        assert_eq!(c[0], Clause { entity: Entity::Metric, key: "loss".into(), op: Op::Lt, value: Value::Num(0.6) });
+        assert_eq!(
+            c[0],
+            Clause {
+                entity: Entity::Metric,
+                key: "loss".into(),
+                op: Op::Lt,
+                value: Value::Num(0.6)
+            }
+        );
         assert_eq!(c[1].value, Value::Str("adam".into()));
 
         let c = parse_run_filter("tags.\"mlflow.source.name\" LIKE '%train%'").unwrap();
         assert_eq!(c[0].key, "mlflow.source.name");
         assert_eq!(c[0].op, Op::Like);
 
-        let c = parse_run_filter("tags.`my tag` != 'x' AND attributes.status IN ('FINISHED', 'FAILED')").unwrap();
+        let c = parse_run_filter(
+            "tags.`my tag` != 'x' AND attributes.status IN ('FINISHED', 'FAILED')",
+        )
+        .unwrap();
         assert_eq!(c[0].key, "my tag");
-        assert_eq!(c[1].value, Value::List(vec!["FINISHED".into(), "FAILED".into()]));
+        assert_eq!(
+            c[1].value,
+            Value::List(vec!["FINISHED".into(), "FAILED".into()])
+        );
 
         let c = parse_run_filter("`Run Name` ILIKE 'abc%' and created > 5").unwrap();
         assert_eq!(c[0].key, "run_name");
@@ -835,7 +941,8 @@ mod tests {
         assert_eq!(c[0].op, Op::IsNull);
         assert_eq!(c[1].op, Op::IsNotNull);
 
-        let c = parse_run_filter("datasets.name NOT IN ('a') and metrics.`val-loss` >= -1e-3").unwrap();
+        let c =
+            parse_run_filter("datasets.name NOT IN ('a') and metrics.`val-loss` >= -1e-3").unwrap();
         assert_eq!(c[0].op, Op::NotIn);
         assert_eq!(c[1].value, Value::Num(-1e-3));
     }
@@ -854,7 +961,14 @@ mod tests {
     #[test]
     fn order_by() {
         let o = parse_run_order_by(&["metrics.loss DESC".into(), "start_time".into()]).unwrap();
-        assert_eq!(o[0], OrderBy { entity: Entity::Metric, key: "loss".into(), ascending: false });
+        assert_eq!(
+            o[0],
+            OrderBy {
+                entity: Entity::Metric,
+                key: "loss".into(),
+                ascending: false
+            }
+        );
         assert_eq!(o[1].key, "start_time");
         assert!(parse_run_order_by(&["metrics.a".into(), "metrics.a desc".into()]).is_err());
         let o = parse_order_by("`params.batch size` asc").unwrap();

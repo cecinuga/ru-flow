@@ -7,14 +7,14 @@
 
 use super::search_sql::{self, text, SqlExpr};
 use super::{append_to_uri_path, parse_exp_id, placeholders, DbExt, SqliteStore};
-use rusqlite::types::Value as SqlValue;
-use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use ruflow_core::entities::*;
 use ruflow_core::error::{MlflowError, Result};
 use ruflow_core::search;
 use ruflow_core::store::*;
 use ruflow_core::util::{format_duration_ms, format_rfc3339_ms, new_id, now_ms};
 use ruflow_core::{tags as T, validation as V};
+use rusqlite::types::Value as SqlValue;
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use std::collections::{BTreeMap, HashMap};
 
 const TRACE_COLS: &str = "t.request_id, t.experiment_id, t.timestamp_ms, t.execution_time_ms, t.status, t.client_request_id, t.request_preview, t.response_preview";
@@ -60,7 +60,9 @@ impl SqliteStore {
             )
             .optional()
             .db()?
-            .ok_or_else(|| MlflowError::not_found(format!("Trace with ID {trace_id} is not found.")))?;
+            .ok_or_else(|| {
+                MlflowError::not_found(format!("Trace with ID {trace_id} is not found."))
+            })?;
         let mut v = vec![info];
         self.tr_hydrate(c, &mut v)?;
         Ok(v.pop().unwrap())
@@ -70,17 +72,27 @@ impl SqliteStore {
         if infos.is_empty() {
             return Ok(());
         }
-        let idx: HashMap<String, usize> = infos.iter().enumerate().map(|(i, t)| (t.trace_id.clone(), i)).collect();
+        let idx: HashMap<String, usize> = infos
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (t.trace_id.clone(), i))
+            .collect();
         let ids: Vec<String> = infos.iter().map(|t| t.trace_id.clone()).collect();
         for chunk in ids.chunks(500) {
             let ph = placeholders(chunk.len());
             for (table, is_tag) in [("trace_tags", true), ("trace_request_metadata", false)] {
                 let mut st = c
-                    .prepare(&format!("SELECT request_id, key, value FROM {table} WHERE request_id IN ({ph})"))
+                    .prepare(&format!(
+                        "SELECT request_id, key, value FROM {table} WHERE request_id IN ({ph})"
+                    ))
                     .db()?;
                 let rows = st
                     .query_map(params_from_iter(chunk.iter()), |r| {
-                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?))
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, Option<String>>(2)?,
+                        ))
                     })
                     .db()?;
                 for row in rows {
@@ -92,6 +104,18 @@ impl SqliteStore {
                         t.trace_metadata.insert(k, v.unwrap_or_default());
                     }
                 }
+            }
+            let mut st = c
+                .prepare(&format!("SELECT request_id, trace_name FROM trace_info WHERE request_id IN ({ph}) AND trace_name IS NOT NULL"))
+                .db()?;
+            let rows = st
+                .query_map(params_from_iter(chunk.iter()), |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })
+                .db()?;
+            for row in rows {
+                let (id, name) = row.db()?;
+                infos[idx[&id]].tags.insert(T::TRACE_NAME.to_string(), name);
             }
             // assessments are returned with trace infos
             let mut st = c
@@ -170,16 +194,24 @@ impl SqliteStore {
         )
         .db()?;
         let mut tag = tx
-            .prepare_cached("INSERT OR REPLACE INTO trace_tags (key, value, request_id) VALUES (?1, ?2, ?3)")
+            .prepare_cached(
+                "INSERT OR REPLACE INTO trace_tags (key, value, request_id) VALUES (?1, ?2, ?3)",
+            )
             .db()?;
-        for (k, v) in &info.tags {
+        // As in MLflow, the trace name lives only in `trace_info.trace_name`.
+        for (k, v) in info
+            .tags
+            .iter()
+            .filter(|(k, _)| k.as_str() != T::TRACE_NAME)
+        {
             tag.execute(params![k, v, info.trace_id]).db()?;
         }
         let loc = append_to_uri_path(
             exp.artifact_location.as_deref().unwrap_or(""),
             &format!("traces/{}/artifacts", info.trace_id),
         );
-        tag.execute(params![T::ARTIFACT_LOCATION, loc, info.trace_id]).db()?;
+        tag.execute(params![T::ARTIFACT_LOCATION, loc, info.trace_id])
+            .db()?;
         let mut md = tx
             .prepare_cached("INSERT OR REPLACE INTO trace_request_metadata (key, value, request_id) VALUES (?1, ?2, ?3)")
             .db()?;
@@ -190,10 +222,9 @@ impl SqliteStore {
     }
 
     pub(crate) fn tr_start(&self, info: &TraceInfo) -> Result<TraceInfo> {
-        let exp_id = info
-            .trace_location
-            .experiment_id()
-            .ok_or_else(|| MlflowError::invalid("trace_location.mlflow_experiment.experiment_id is required"))?;
+        let exp_id = info.trace_location.experiment_id().ok_or_else(|| {
+            MlflowError::invalid("trace_location.mlflow_experiment.experiment_id is required")
+        })?;
         let exp_id = parse_exp_id(exp_id)?;
         if info.trace_id.is_empty() {
             return Err(MlflowError::invalid("trace_id is required"));
@@ -211,6 +242,13 @@ impl SqliteStore {
                 )));
             }
             self.tr_upsert_info(tx, info, &exp)?;
+            // Like MLflow: start_trace() is authoritative for timestamp/duration, so later
+            // log_spans() calls must not overwrite them.
+            tx.execute(
+                "INSERT OR REPLACE INTO trace_request_metadata (key, value, request_id) VALUES ('mlflow.trace.infoFinalized', 'true', ?1)",
+                [&info.trace_id],
+            )
+            .db()?;
             self.tr_load(tx, &info.trace_id)
         })
     }
@@ -220,14 +258,15 @@ impl SqliteStore {
         V::validate_length("Trace tag value", V::MAX_TRACE_TAG_VAL_LENGTH, value)?;
         self.write(|tx| {
             self.tr_load(tx, trace_id)?;
-            tx.execute(
-                "INSERT OR REPLACE INTO trace_tags (key, value, request_id) VALUES (?1, ?2, ?3)",
-                params![key, value, trace_id],
-            )
-            .db()?;
             if key == T::TRACE_NAME {
                 tx.execute("UPDATE trace_info SET trace_name = ?1 WHERE request_id = ?2", params![value, trace_id])
                     .db()?;
+            } else {
+                tx.execute(
+                    "INSERT OR REPLACE INTO trace_tags (key, value, request_id) VALUES (?1, ?2, ?3)",
+                    params![key, value, trace_id],
+                )
+                .db()?;
             }
             Ok(())
         })
@@ -236,9 +275,15 @@ impl SqliteStore {
     pub(crate) fn tr_delete_tag(&self, trace_id: &str, key: &str) -> Result<()> {
         self.write(|tx| {
             self.tr_load(tx, trace_id)?;
-            let n = tx
-                .execute("DELETE FROM trace_tags WHERE request_id = ?1 AND key = ?2", params![trace_id, key])
-                .db()?;
+            let n = if key == T::TRACE_NAME {
+                tx.execute(
+                    "UPDATE trace_info SET trace_name = NULL WHERE request_id = ?1 AND trace_name IS NOT NULL",
+                    params![trace_id],
+                )
+                .db()?
+            } else {
+                tx.execute("DELETE FROM trace_tags WHERE request_id = ?1 AND key = ?2", params![trace_id, key]).db()?
+            };
             if n == 0 {
                 return Err(MlflowError::not_found(format!(
                     "No trace tag with key '{key}' for trace with ID '{trace_id}'"
@@ -251,9 +296,15 @@ impl SqliteStore {
     pub(crate) fn tr_search(&self, req: &SearchTraces) -> Result<Page<TraceInfo>> {
         let max = req.max_results.unwrap_or(SEARCH_TRACES_DEFAULT_MAX_RESULTS);
         let offset = search::parse_page_token(req.page_token.as_deref())?;
-        let exp_ids: Vec<i64> = req.experiment_ids.iter().map(|s| parse_exp_id(s)).collect::<Result<_>>()?;
+        let exp_ids: Vec<i64> = req
+            .experiment_ids
+            .iter()
+            .map(|s| parse_exp_id(s))
+            .collect::<Result<_>>()?;
         if exp_ids.is_empty() {
-            return Err(MlflowError::invalid("At least one experiment ID must be specified to search traces."));
+            return Err(MlflowError::invalid(
+                "At least one experiment ID must be specified to search traces.",
+            ));
         }
         let mut e = SqlExpr::default();
         e.push(
@@ -293,6 +344,7 @@ impl SqliteStore {
                             }
                         }
                     }
+                    "tag" | "tags" if raw.key == T::TRACE_NAME => search_sql::string_cmp("t.trace_name", raw.op, &raw.value)?,
                     "tag" | "tags" | "metadata" | "request_metadata" => {
                         let table = if prefix.starts_with("tag") { "trace_tags" } else { "trace_request_metadata" };
                         let c = search::Clause {
@@ -314,17 +366,30 @@ impl SqliteStore {
         }
         let mut order_sql = Vec::new();
         for ob in &req.order_by {
-            let parsed = search::parse_raw(&format!("{} = 'x'", ob.split_whitespace().next().unwrap_or("")))
-                .ok()
-                .and_then(|v| v.into_iter().next());
+            let parsed = search::parse_raw(&format!(
+                "{} = 'x'",
+                ob.split_whitespace().next().unwrap_or("")
+            ))
+            .ok()
+            .and_then(|v| v.into_iter().next());
             let asc = !ob.to_ascii_uppercase().ends_with(" DESC");
             match parsed {
-                Some(raw) if raw.prefix.as_deref().is_none_or(|p| p.starts_with("attr") || p == "trace") => {
-                    let (col, _) = trace_attr_col(&raw.key)
-                        .ok_or_else(|| MlflowError::invalid(format!("Invalid order_by key '{}'", raw.key)))?;
+                Some(raw)
+                    if raw
+                        .prefix
+                        .as_deref()
+                        .is_none_or(|p| p.starts_with("attr") || p == "trace") =>
+                {
+                    let (col, _) = trace_attr_col(&raw.key).ok_or_else(|| {
+                        MlflowError::invalid(format!("Invalid order_by key '{}'", raw.key))
+                    })?;
                     order_sql.push(format!("{col} {}", if asc { "ASC" } else { "DESC" }));
                 }
-                _ => return Err(MlflowError::invalid(format!("Invalid order_by clause '{ob}'"))),
+                _ => {
+                    return Err(MlflowError::invalid(format!(
+                        "Invalid order_by clause '{ob}'"
+                    )))
+                }
             }
         }
         if order_sql.is_empty() {
@@ -347,7 +412,8 @@ impl SqliteStore {
                 .collect::<rusqlite::Result<_>>()
                 .db()?;
             self.tr_hydrate(c, &mut infos)?;
-            let next = (infos.len() == max && max > 0).then(|| search::create_page_token(offset + max));
+            let next =
+                (infos.len() == max && max > 0).then(|| search::create_page_token(offset + max));
             Ok(Page::new(infos, next))
         })
     }
@@ -361,10 +427,14 @@ impl SqliteStore {
     ) -> Result<usize> {
         let exp_id = parse_exp_id(experiment_id)?;
         if max_timestamp_millis.is_none() && trace_ids.is_empty() {
-            return Err(MlflowError::invalid("Either `max_timestamp_millis` or `trace_ids` must be specified."));
+            return Err(MlflowError::invalid(
+                "Either `max_timestamp_millis` or `trace_ids` must be specified.",
+            ));
         }
         if max_timestamp_millis.is_some() && !trace_ids.is_empty() {
-            return Err(MlflowError::invalid("Only one of `max_timestamp_millis` and `trace_ids` can be specified."));
+            return Err(MlflowError::invalid(
+                "Only one of `max_timestamp_millis` and `trace_ids` can be specified.",
+            ));
         }
         self.write(|tx| {
             let ids: Vec<String> = if let Some(ts) = max_timestamp_millis {
