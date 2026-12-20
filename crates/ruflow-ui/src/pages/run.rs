@@ -624,6 +624,8 @@ fn metrics_tab(app: &mut App, ui: &mut Ui, run: &Run, system: bool) {
         ui.label("X-axis:");
         ui.selectable_value(&mut app.run.x_axis, XAxis::Step, "Step");
         ui.selectable_value(&mut app.run.x_axis, XAxis::Time, "Time");
+        ui.add_space(8.0);
+        app.charts_per_row_picker(ui);
     });
     ui.add_space(6.0);
     let q = app.run.chart_search.to_lowercase();
@@ -647,14 +649,17 @@ fn metrics_tab(app: &mut App, ui: &mut Ui, run: &Run, system: bool) {
         return;
     }
     let x_axis = app.run.x_axis;
+    let per_row = app.prefs.charts_per_row;
     egui::ScrollArea::vertical()
         .id_salt("run-charts")
         .show(ui, |ui| {
-            charts::grid(ui, &keys, |ui, key| match app.run.histories.get(key) {
-                Some(Loadable::Ready(h)) => charts::history_chart(ui, key, h, color, x_axis),
-                Some(Loadable::Failed(e)) => w::error_row(ui, e),
-                _ => {
-                    ui.spinner();
+            charts::grid(ui, &keys, per_row, |ui, key| {
+                match app.run.histories.get(key) {
+                    Some(Loadable::Ready(h)) => charts::history_chart(ui, key, h, color, x_axis),
+                    Some(Loadable::Failed(e)) => w::error_row(ui, e),
+                    _ => {
+                        ui.spinner();
+                    }
                 }
             });
         });

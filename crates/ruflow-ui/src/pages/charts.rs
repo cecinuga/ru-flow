@@ -1,20 +1,43 @@
 //! Chart widgets: metric line/bar charts, scatter and parallel-coordinates plots.
 
+use crate::prefs::CHARTS_PER_ROW_MAX;
 use crate::widgets::{self as w, pal};
 use egui::{Color32, Pos2, RichText, Sense, Stroke, Ui, Vec2};
 use egui_plot::{Bar, BarChart, Legend, Line, Plot, PlotPoint, PlotPoints, PlotUi, Points, VLine};
 use ruflow_core::entities::{Metric, MetricWithRunId, Run};
 use std::collections::{BTreeMap, HashMap};
 
-pub const CARD_W: f32 = 300.0;
 pub const CARD_H: f32 = 300.0;
+const CARD_MIN_W: f32 = 140.0;
 
-/// Lay out chart cards in a responsive grid.
-pub fn grid(ui: &mut Ui, keys: &[String], mut cell: impl FnMut(&mut Ui, &String)) {
+/// "▦ 3 per row" dropdown. Returns true when the user picked a new value.
+pub fn per_row_picker(ui: &mut Ui, per_row: &mut usize) -> bool {
+    let before = *per_row;
+    egui::ComboBox::from_id_salt("charts-per-row")
+        .selected_text(format!("▦  {per_row} per row"))
+        .show_ui(ui, |ui| {
+            for n in 1..=CHARTS_PER_ROW_MAX {
+                let label = if n == 1 {
+                    "1 chart per row".to_string()
+                } else {
+                    format!("{n} charts per row")
+                };
+                ui.selectable_value(per_row, n, label);
+            }
+        })
+        .response
+        .on_hover_text("Charts per row");
+    *per_row != before
+}
+
+/// Lay out chart cards in a grid of `per_row` columns (default 3, see
+/// `prefs`), each card stretching to share the available width.
+pub fn grid(ui: &mut Ui, keys: &[String], per_row: usize, mut cell: impl FnMut(&mut Ui, &String)) {
     let gap = 8.0;
-    let avail = ui.available_width();
-    let cols = ((avail + gap) / (CARD_W + gap)).floor().max(1.0) as usize;
-    let cw = (avail - gap * (cols as f32 - 1.0)) / cols as f32;
+    // leave room for the (floating) scroll bar so the last column isn't covered
+    let avail = ui.available_width() - ui.spacing().scroll.bar_width;
+    let cols = per_row.clamp(1, CHARTS_PER_ROW_MAX);
+    let cw = ((avail - gap * (cols as f32 - 1.0)) / cols as f32).max(CARD_MIN_W);
     for row in keys.chunks(cols) {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = gap;

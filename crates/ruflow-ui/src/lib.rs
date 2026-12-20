@@ -11,6 +11,7 @@
 mod app;
 mod markdown;
 mod pages;
+mod prefs;
 mod theme;
 mod tour;
 mod widgets;

@@ -907,9 +907,11 @@ fn chart_view(app: &mut App, ui: &mut Ui, runs: &[Run]) {
                     ui,
                     &mut app.runs.chart_search,
                     "Search metric charts",
-                    ui.available_width().min(500.0),
+                    (ui.available_width() - 150.0).clamp(120.0, 500.0),
                 );
+                app.charts_per_row_picker(ui);
             });
+            let per_row = app.prefs.charts_per_row;
             let names: HashMap<String, (String, egui::Color32)> = runs
                 .iter()
                 .map(|r| {
@@ -950,7 +952,7 @@ fn chart_view(app: &mut App, ui: &mut Ui, runs: &[Run]) {
                                 .iter()
                                 .filter(|r| !app.runs.hidden.contains(&r.info.run_id))
                                 .collect();
-                            charts::grid(ui, &keys, |ui, key| {
+                            charts::grid(ui, &keys, per_row, |ui, key| {
                                 let data = app.runs.charts.get(key);
                                 match data {
                                     Some(Loadable::Ready(points)) => {
