@@ -428,6 +428,39 @@ impl App {
         self.worker.busy()
     }
 
+    /// Order chart `keys` by experiment `exp`'s saved layout.
+    pub fn order_charts(&self, exp: &str, keys: &mut [String]) {
+        self.prefs.order_charts(exp, keys);
+    }
+
+    /// Apply (and save) a drag-and-drop from a chart grid that showed `shown`.
+    pub fn apply_chart_move(
+        &mut self,
+        exp: &str,
+        shown: &[String],
+        mv: Option<crate::pages::charts::ChartMove>,
+    ) {
+        if let Some(mv) = mv {
+            self.prefs
+                .move_chart(exp, shown, &mv.key, mv.before.as_deref());
+            self.prefs.save();
+        }
+    }
+
+    /// "Reset layout" button that drops experiment `exp`'s custom chart order (only
+    /// shown when there is one).
+    pub fn chart_order_reset(&mut self, ui: &mut Ui, exp: &str) {
+        if self.prefs.chart_order.contains_key(exp)
+            && ui
+                .button("⟳ Reset layout")
+                .on_hover_text("Back to alphabetical chart order")
+                .clicked()
+        {
+            self.prefs.chart_order.remove(exp);
+            self.prefs.save();
+        }
+    }
+
     /// The "charts per row" control shared by every metrics page and Settings:
     /// changing it anywhere changes it everywhere, and it's saved right away.
     pub fn charts_per_row_picker(&mut self, ui: &mut Ui) {

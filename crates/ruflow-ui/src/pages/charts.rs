@@ -2,7 +2,7 @@
 
 use crate::prefs::CHARTS_PER_ROW_MAX;
 use crate::widgets::{self as w, pal};
-use egui::{Color32, Pos2, RichText, Sense, Stroke, Ui, Vec2};
+use egui::{Color32, CornerRadius, Pos2, RichText, Sense, Stroke, Ui, Vec2};
 use egui_plot::{Bar, BarChart, Legend, Line, Plot, PlotPoint, PlotPoints, PlotUi, Points, VLine};
 use ruflow_core::entities::{Metric, MetricWithRunId, Run};
 use std::collections::{BTreeMap, HashMap};
@@ -30,33 +30,153 @@ pub fn per_row_picker(ui: &mut Ui, per_row: &mut usize) -> bool {
     *per_row != before
 }
 
+/// What's being dragged: a chart card of one grid (cards can't be dropped
+/// into a different grid, e.g. a system metric among the model metrics).
+struct DraggedChart {
+    grid: egui::Id,
+    key: String,
+}
+
+/// A finished drag: put chart `key` right before chart `before` (`None`:
+/// after the last chart of this grid).
+pub struct ChartMove {
+    pub key: String,
+    pub before: Option<String>,
+}
+
 /// Lay out chart cards in a grid of `per_row` columns (default 3, see
 /// `prefs`), each card stretching to share the available width.
-pub fn grid(ui: &mut Ui, keys: &[String], per_row: usize, mut cell: impl FnMut(&mut Ui, &String)) {
+///
+/// Cards can be reordered by dragging their title bar. How drag-and-drop
+/// works in immediate mode: there are no "drag start / drag over / drop"
+/// callbacks. Each frame we just look at the state of the world:
+/// * the title bar is a *drag source*: while it's dragged, egui stores a
+///   payload (`DraggedChart`) in its context and paints the title at the
+///   pointer;
+/// * every frame, if a payload of ours exists, the card under the pointer is
+///   the drop target: left half = drop before it, right half = after it.
+///   We draw an insertion bar there and dim the card being moved;
+/// * on the frame the mouse button is released, we take the payload and
+///   return a [`ChartMove`]; the caller updates (and saves) the order.
+pub fn grid(
+    ui: &mut Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    keys: &[String],
+    per_row: usize,
+    mut cell: impl FnMut(&mut Ui, &String),
+) -> Option<ChartMove> {
+    let grid_id = egui::Id::unique(("chart-grid", id_salt));
     let gap = 8.0;
     // leave room for the (floating) scroll bar so the last column isn't covered
     let avail = ui.available_width() - ui.spacing().scroll.bar_width;
     let cols = per_row.clamp(1, CHARTS_PER_ROW_MAX);
     let cw = ((avail - gap * (cols as f32 - 1.0)) / cols as f32).max(CARD_MIN_W);
-    for row in keys.chunks(cols) {
+
+    let dragged = egui::DragAndDrop::payload::<DraggedChart>(ui.ctx())
+        .filter(|d| d.grid == grid_id)
+        .map(|d| d.key.clone());
+    let pointer = ui.ctx().pointer_interact_pos();
+    // (card index, drop after it?) under the pointer, while dragging
+    let mut target: Option<(usize, bool)> = None;
+    let mut rects = Vec::with_capacity(keys.len());
+
+    for (r, row) in keys.chunks(cols).enumerate() {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
-            for k in row {
-                ui.allocate_ui_with_layout(
+            for (c, k) in row.iter().enumerate() {
+                let idx = r * cols + c;
+                let card = ui.allocate_ui_with_layout(
                     Vec2::new(cw, CARD_H),
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         w::boxed(ui, |ui| {
                             ui.set_width(cw - 18.0);
                             ui.set_height(CARD_H - 18.0);
-                            ui.label(RichText::new(format!("≡  {k}")).strong());
+                            let payload = DraggedChart {
+                                grid: grid_id,
+                                key: k.clone(),
+                            };
+                            ui.dnd_drag_source(grid_id.with(k), payload, |ui| {
+                                ui.label(RichText::new(format!("≡  {k}")).strong())
+                            })
+                            .response
+                            .on_hover_text("Drag to move this chart");
                             cell(ui, k);
                         });
                     },
                 );
+                let rect = card.response.rect;
+                if let (Some(_), Some(p)) = (&dragged, pointer) {
+                    // the card's slot, gaps included, so there's no dead zone
+                    if rect.expand2(Vec2::new(gap / 2.0, gap / 2.0)).contains(p) {
+                        target = Some((idx, p.x > rect.center().x));
+                    }
+                }
+                rects.push(rect);
             }
         });
         ui.add_space(gap);
+    }
+
+    let dragged = dragged?;
+    let p = pal(ui);
+    let from = keys.iter().position(|k| *k == dragged);
+    if let Some(i) = from {
+        // dim the card being moved
+        ui.painter().rect_filled(
+            rects[i],
+            CornerRadius::same(6),
+            p.page_bg.gamma_multiply(0.6),
+        );
+    }
+    if let Some((i, after)) = target {
+        let r = rects[i];
+        let x = if after {
+            r.right() + gap / 2.0
+        } else {
+            r.left() - gap / 2.0
+        };
+        ui.painter().line_segment(
+            [Pos2::new(x, r.top()), Pos2::new(x, r.bottom())],
+            Stroke::new(3.0, p.primary),
+        );
+    }
+    autoscroll_while_dragging(ui, pointer);
+
+    if !ui.input(|i| i.pointer.any_released()) {
+        return None;
+    }
+    egui::DragAndDrop::take_payload::<DraggedChart>(ui.ctx());
+    let (i, after) = target?;
+    let slot = if after { i + 1 } else { i };
+    // Dropping a card right before or after itself changes nothing.
+    if from.is_some_and(|f| slot == f || slot == f + 1) {
+        return None;
+    }
+    Some(ChartMove {
+        key: dragged,
+        before: keys.get(slot).cloned(),
+    })
+}
+
+/// While dragging near the top/bottom edge of the visible area, scroll the
+/// surrounding `ScrollArea` so cards far away can be reached.
+fn autoscroll_while_dragging(ui: &mut Ui, pointer: Option<Pos2>) {
+    let Some(p) = pointer else {
+        return;
+    };
+    let clip = ui.clip_rect();
+    let edge = 48.0;
+    let dy = if p.y < clip.top() + edge {
+        clip.top() + edge - p.y
+    } else if p.y > clip.bottom() - edge {
+        clip.bottom() - edge - p.y
+    } else {
+        0.0
+    };
+    if dy != 0.0 {
+        ui.scroll_with_delta(Vec2::new(0.0, dy * 0.3));
+        ui.ctx().request_repaint();
     }
 }
 

@@ -626,16 +626,19 @@ fn metrics_tab(app: &mut App, ui: &mut Ui, run: &Run, system: bool) {
         ui.selectable_value(&mut app.run.x_axis, XAxis::Time, "Time");
         ui.add_space(8.0);
         app.charts_per_row_picker(ui);
+        app.chart_order_reset(ui, &run.info.experiment_id);
     });
     ui.add_space(6.0);
     let q = app.run.chart_search.to_lowercase();
-    let keys: Vec<String> = run
+    let mut keys: Vec<String> = run
         .data
         .metrics
         .iter()
         .map(|m| m.key.clone())
         .filter(|k| k.starts_with("system/") == system && k.to_lowercase().contains(&q))
         .collect();
+    let exp = run.info.experiment_id.clone();
+    app.order_charts(&exp, &mut keys);
     if keys.is_empty() {
         w::empty_state(
             ui,
@@ -650,10 +653,11 @@ fn metrics_tab(app: &mut App, ui: &mut Ui, run: &Run, system: bool) {
     }
     let x_axis = app.run.x_axis;
     let per_row = app.prefs.charts_per_row;
-    egui::ScrollArea::vertical()
+    let moved = egui::ScrollArea::vertical()
         .id_salt("run-charts")
         .show(ui, |ui| {
-            charts::grid(ui, &keys, per_row, |ui, key| {
+            let grid_id = ("run-charts", system);
+            charts::grid(ui, grid_id, &keys, per_row, |ui, key| {
                 match app.run.histories.get(key) {
                     Some(Loadable::Ready(h)) => charts::history_chart(ui, key, h, color, x_axis),
                     Some(Loadable::Failed(e)) => w::error_row(ui, e),
@@ -661,6 +665,8 @@ fn metrics_tab(app: &mut App, ui: &mut Ui, run: &Run, system: bool) {
                         ui.spinner();
                     }
                 }
-            });
-        });
+            })
+        })
+        .inner;
+    app.apply_chart_move(&exp, &keys, moved);
 }
