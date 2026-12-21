@@ -232,8 +232,14 @@ pub fn ui(app: &mut App, ui: &mut Ui) {
                 row.col(|ui| {
                     ui.label(w::fmt_ts(e.last_update_time));
                 });
-                row.col(|ui| {
-                    ui.label(e.tag(ruflow_core::tags::NOTE).unwrap_or("-"));
+                row.col(|ui| match e.tag(ruflow_core::tags::NOTE) {
+                    Some(note) if !note.trim().is_empty() => {
+                        ui.label(crate::markdown::preview(note))
+                            .on_hover_ui(|ui| crate::markdown::show(ui, "exp-note-tip", note));
+                    }
+                    _ => {
+                        ui.label("-");
+                    }
                 });
                 row.col(|ui| {
                     let tags: Vec<_> = e

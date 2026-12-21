@@ -16,6 +16,10 @@ eframe = { version = "0.38", default-features = false, features = ["glow", "x11"
 egui_extras = { version = "0.38", default-features = false, features = ["image"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 egui_plot = "0.39"
+# CommonMark (+ GFM tables, task lists, strikethrough) rendered with egui widgets.
+# No default features: no regex, no image fetching, no syntax-highlighting themes.
+egui_commonmark = { version = "0.27", default-features = false, features = ["pulldown_cmark"] }
+pulldown-cmark = { version = "0.13", default-features = false }
 
 # Linux: when the compositor leaves window decorations to the app (GNOME on
 # Wayland), draw a real Adwaita title bar (title, buttons, double-click to

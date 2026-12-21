@@ -493,32 +493,31 @@ pub fn model_ui(app: &mut App, ui: &mut Ui, name: &str) {
             egui::CollapsingHeader::new(RichText::new("Description").size(16.0))
                 .default_open(true)
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            m.description
-                                .as_deref()
-                                .filter(|d| !d.is_empty())
-                                .unwrap_or("No description"),
-                        );
-                        if ui.link("Edit").clicked() {
-                            let n = name.to_string();
-                            app.dialog = Some(Dialog::form(
-                                "Edit description",
-                                vec![Field::new(
-                                    "Description",
-                                    m.description.clone().unwrap_or_default(),
-                                )
-                                .multiline()],
-                                "Save",
-                                move |app, v| {
-                                    let d = v[0].clone();
-                                    app.mutate_reload("Description saved", move |c| {
-                                        c.registry.update_registered_model(&n, Some(&d))
-                                    });
-                                },
-                            ));
-                        }
-                    });
+                    crate::markdown::show_or(
+                        ui,
+                        ("model-desc", &m.name),
+                        m.description.as_deref(),
+                        "No description",
+                    );
+                    if ui.link("Edit").clicked() {
+                        let n = name.to_string();
+                        app.dialog = Some(Dialog::form(
+                            "Edit description",
+                            vec![Field::new(
+                                "Description",
+                                m.description.clone().unwrap_or_default(),
+                            )
+                            .multiline()
+                            .hint("Markdown supported")],
+                            "Save",
+                            move |app, v| {
+                                let d = v[0].clone();
+                                app.mutate_reload("Description saved", move |c| {
+                                    c.registry.update_registered_model(&n, Some(&d))
+                                });
+                            },
+                        ));
+                    }
                 });
             egui::CollapsingHeader::new(RichText::new("Tags").size(16.0))
                 .default_open(true)
@@ -617,7 +616,13 @@ pub fn model_ui(app: &mut App, ui: &mut Ui, name: &str) {
                                         )
                                         .on_hover_text(v.tag(PROMPT_TEXT).unwrap_or(""));
                                     } else {
-                                        ui.label(v.description.as_deref().unwrap_or(""));
+                                        let d = v.description.as_deref().unwrap_or("");
+                                        let r = ui.label(crate::markdown::preview(d));
+                                        if !d.trim().is_empty() {
+                                            r.on_hover_ui(|ui| {
+                                                crate::markdown::show(ui, "mv-desc-tip", d)
+                                            });
+                                        }
                                     }
                                 });
                             });
@@ -782,16 +787,14 @@ pub fn version_ui(app: &mut App, ui: &mut Ui, name: &str, version: &str) {
         });
         ui.add_space(8.0);
         egui::CollapsingHeader::new(RichText::new("Description").size(16.0)).default_open(true).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(mv.description.as_deref().filter(|d| !d.is_empty()).unwrap_or("No description"));
-                if ui.link("Edit").clicked() {
-                    let (n, v) = (name.to_string(), version.to_string());
-                    app.dialog = Some(Dialog::form("Edit description", vec![Field::new("Description", mv.description.clone().unwrap_or_default()).multiline()], "Save", move |app, vals| {
-                        let d = vals[0].clone();
-                        app.mutate_reload("Description saved", move |c| c.registry.update_model_version(&n, &v, Some(&d)));
-                    }));
-                }
-            });
+            crate::markdown::show_or(ui, ("mv-desc", name, version), mv.description.as_deref(), "No description");
+            if ui.link("Edit").clicked() {
+                let (n, v) = (name.to_string(), version.to_string());
+                app.dialog = Some(Dialog::form("Edit description", vec![Field::new("Description", mv.description.clone().unwrap_or_default()).multiline().hint("Markdown supported")], "Save", move |app, vals| {
+                    let d = vals[0].clone();
+                    app.mutate_reload("Description saved", move |c| c.registry.update_model_version(&n, &v, Some(&d)));
+                }));
+            }
         });
         if let Some(tpl) = mv.tag(PROMPT_TEXT) {
             egui::CollapsingHeader::new(RichText::new("Template").size(16.0)).default_open(true).show(ui, |ui| w::code_block(ui, tpl, 300.0));

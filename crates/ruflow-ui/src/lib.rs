@@ -9,6 +9,7 @@
 //!   `RegistryStore` traits, so it works on a local `mlflow.db` *or* a remote server.
 
 mod app;
+mod markdown;
 mod pages;
 mod theme;
 mod tour;

@@ -340,7 +340,9 @@ fn overview(app: &mut App, ui: &mut Ui, run: &Run) {
                         let cur = run.tag(tags::NOTE).unwrap_or("").to_string();
                         app.dialog = Some(Dialog::form(
                             "Edit description",
-                            vec![Field::new("Description", cur).multiline()],
+                            vec![Field::new("Description", cur)
+                                .multiline()
+                                .hint("Markdown supported")],
                             "Save",
                             move |app, v| {
                                 let text = v[0].clone();
@@ -351,12 +353,12 @@ fn overview(app: &mut App, ui: &mut Ui, run: &Run) {
                         ));
                     }
                 });
-                match run.tag(tags::NOTE) {
-                    Some(d) if !d.is_empty() => {
-                        ui.label(d);
-                    }
-                    _ => w::secondary(ui, "No description"),
-                }
+                crate::markdown::show_or(
+                    ui,
+                    ("run-note", &run.info.run_id),
+                    run.tag(tags::NOTE),
+                    "No description",
+                );
                 ui.add_space(14.0);
                 w::section(ui, &format!("Metrics ({})", run.data.metrics.len()));
                 w::boxed(ui, |ui| {
