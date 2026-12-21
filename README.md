@@ -147,6 +147,8 @@ diff tables); logged models; traces with span tree, timeline and
 inputs/outputs; model registry, model and version pages (aliases, stages,
 schema from the `MLmodel` signature), prompts; GenAI/Model-training sidebar modes;
 dark (default) and light theme (`RUFLOW_THEME=light` starts in light mode).
+UI preferences (charts per row) are saved in `ui.json` under the user config
+directory (`~/.config/ruflow` on Linux; `RUFLOW_CONFIG_DIR` overrides it).
 
 **Deliberate improvements:** `search_model_versions` and registered-model
 `latest_versions` return their aliases (MLflow leaves that list empty there);

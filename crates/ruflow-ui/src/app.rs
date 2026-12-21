@@ -209,6 +209,8 @@ pub struct App {
     /// Navigation generation: results of loads started for an older page are dropped.
     pub nav: u64,
     pub dark: bool,
+    /// Saved UI preferences (charts per row, ...); see `prefs.rs`.
+    pub prefs: crate::prefs::Prefs,
     pub mode: Mode,
     toasts: Vec<Toast>,
     pub current_exp: Option<String>,
@@ -246,6 +248,7 @@ impl App {
             back: vec![],
             nav: 0,
             dark,
+            prefs: crate::prefs::Prefs::load(),
             mode: Mode::ModelTraining,
             toasts: vec![],
             current_exp: None,
@@ -423,6 +426,16 @@ impl App {
 
     pub fn busy(&self) -> bool {
         self.worker.busy()
+    }
+
+    /// The "charts per row" control shared by every metrics page and Settings:
+    /// changing it anywhere changes it everywhere, and it's saved right away.
+    pub fn charts_per_row_picker(&mut self, ui: &mut Ui) {
+        let mut n = self.prefs.charts_per_row;
+        if crate::pages::charts::per_row_picker(ui, &mut n) {
+            self.prefs.charts_per_row = n;
+            self.prefs.save();
+        }
     }
 
     // ----- chrome -----
@@ -635,6 +648,10 @@ impl App {
                 self.dark = dark;
                 theme::apply(ui.ctx(), dark);
             }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Metric charts");
+            self.charts_per_row_picker(ui);
         });
         ui.add_space(12.0);
         w::section(ui, "Tracking backend");

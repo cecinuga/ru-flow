@@ -2807,6 +2807,7 @@ dependencies = [
  "ruflow-client",
  "ruflow-core",
  "ruflow-store",
+ "serde",
  "serde_json",
  "winit",
 ]
