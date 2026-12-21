@@ -112,10 +112,21 @@ fn quote_key(k: &str) -> String {
     }
 }
 
+/// Plain text searches run names (MLflow's quick search); anything else is
+/// a filter expression like `metrics.rmse < 1 and params.model = "tree"`.
+fn quick(text: &str) -> Option<String> {
+    w::quick_filter(text, "attributes.run_name", |f| {
+        ruflow_core::search::parse_run_filter(f).is_ok()
+    })
+}
+
 fn request(st: &State, token: Option<String>) -> SearchRuns {
     let mut parts = vec![];
-    if !st.filter.trim().is_empty() {
-        parts.push(st.filter.trim().to_string());
+    // An incomplete expression is only sent on Enter: then the server's
+    // error message tells the user what's wrong.
+    let filter = quick(&st.filter).unwrap_or_else(|| st.filter.trim().to_string());
+    if !filter.is_empty() {
+        parts.push(filter);
     }
     if let Some(ms) = st.time_range.ms() {
         parts.push(format!("attributes.start_time >= {}", util::now_ms() - ms));
@@ -348,6 +359,7 @@ pub fn ui(app: &mut App, ui: &mut Ui, exp: &str) {
 
     // toolbar
     let mut refetch = false;
+    let mut search_typed = false;
     ui.horizontal_wrapped(|ui| {
         for (v, icon, tip) in [
             (View::Table, "☰", "Table view"),
@@ -365,10 +377,11 @@ pub fn ui(app: &mut App, ui: &mut Ui, exp: &str) {
         if w::search_box(
             ui,
             &mut app.runs.filter,
-            "metrics.rmse < 1 and params.model = \"tree\"",
+            "Search runs by name, or metrics.rmse < 1 and params.model = \"tree\"",
             330.0,
-        ) {
-            refetch = true;
+        ) && (w::search_submitted(ui) || quick(&app.runs.filter).is_some())
+        {
+            search_typed = true;
         }
         let mut tr = app.runs.time_range;
         egui::ComboBox::from_id_salt("time-range")
@@ -552,6 +565,12 @@ pub fn ui(app: &mut App, ui: &mut Ui, exp: &str) {
         app.runs.runs = Loadable::Loading;
         app.runs.hidden.clear();
         fetch(app);
+    } else if search_typed {
+        // Search as you type: keep showing the current runs until the new
+        // ones arrive (no spinner flashing on every pause), and reload() so
+        // answers to older, slower queries are dropped.
+        app.runs.hidden.clear();
+        app.reload();
     }
     ui.add_space(6.0);
 

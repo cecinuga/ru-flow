@@ -32,12 +32,29 @@ fn browser(app: &mut App) -> &mut Browser {
     &mut app.lm.browser
 }
 
+/// Plain text searches model names; anything else is a filter expression.
+fn quick(text: &str) -> Option<String> {
+    w::quick_filter(text, "name", |f| {
+        ruflow_core::search::parse_logged_model_filter(f).is_ok()
+    })
+}
+
+fn filter_expr_ready(text: &str) -> bool {
+    quick(text).is_some()
+}
+
+/// The filter to send; an incomplete expression goes as typed (on Enter) so
+/// the user sees the server's error message.
+fn filter_expr(text: &str) -> String {
+    quick(text).unwrap_or_else(|| text.trim().to_string())
+}
+
 pub fn enter_list(app: &mut App, exp: &str) {
     if app.lm.exp != exp {
         app.lm.exp = exp.to_string();
         app.lm.list = Loadable::Loading;
     }
-    let (e, f) = (exp.to_string(), app.lm.filter.trim().to_string());
+    let (e, f) = (exp.to_string(), filter_expr(&app.lm.filter));
     app.load(
         move |c| {
             c.tracking
@@ -85,11 +102,11 @@ pub fn list_ui(app: &mut App, ui: &mut Ui, exp: &str) {
         if w::search_box(
             ui,
             &mut app.lm.filter,
-            "metrics.accuracy > 0.9 AND params.alpha = '0.5'",
+            "Search by name, or metrics.accuracy > 0.9 AND params.alpha = '0.5'",
             380.0,
-        ) {
-            app.lm.list = Loadable::Loading;
-            enter_list(app, exp);
+        ) && (w::search_submitted(ui) || filter_expr_ready(&app.lm.filter))
+        {
+            app.reload();
         }
     });
     ui.add_space(6.0);

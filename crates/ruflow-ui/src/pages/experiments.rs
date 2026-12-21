@@ -135,7 +135,8 @@ pub fn ui(app: &mut App, ui: &mut Ui) {
     ui.add_space(10.0);
     ui.horizontal(|ui| {
         if w::search_box(ui, &mut app.exps.search, "Search experiments", 260.0) {
-            enter(app);
+            // reload() also drops answers to older, slower queries.
+            app.reload();
         }
         let mut deleted = app.exps.show_deleted;
         egui::ComboBox::from_id_salt("exp-state")
