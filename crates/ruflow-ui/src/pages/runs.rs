@@ -852,6 +852,7 @@ fn capitalize(s: &str) -> String {
 }
 
 fn chart_view(app: &mut App, ui: &mut Ui, runs: &[Run]) {
+    let exp = &app.runs.exp.clone();
     let p = pal(ui);
     let mut go = None;
     egui::Panel::left("chart-runs")
@@ -910,6 +911,7 @@ fn chart_view(app: &mut App, ui: &mut Ui, runs: &[Run]) {
                     (ui.available_width() - 150.0).clamp(120.0, 500.0),
                 );
                 app.charts_per_row_picker(ui);
+                app.chart_order_reset(ui, exp);
             });
             let per_row = app.prefs.charts_per_row;
             let names: HashMap<String, (String, egui::Color32)> = runs
@@ -929,8 +931,12 @@ fn chart_view(app: &mut App, ui: &mut Ui, runs: &[Run]) {
                 .filter(|k| k.to_lowercase().contains(&q))
                 .cloned()
                 .collect();
-            let (system, model): (Vec<String>, Vec<String>) =
+            let (mut system, mut model): (Vec<String>, Vec<String>) =
                 keys.into_iter().partition(|k| k.starts_with("system/"));
+            app.order_charts(exp, &mut model);
+            app.order_charts(exp, &mut system);
+            // a drop in one of the two grids, applied once drawing is done
+            let mut moved: Option<(Vec<String>, charts::ChartMove)> = None;
             egui::ScrollArea::vertical()
                 .id_salt("charts")
                 .show(ui, |ui| {
@@ -952,7 +958,8 @@ fn chart_view(app: &mut App, ui: &mut Ui, runs: &[Run]) {
                                 .iter()
                                 .filter(|r| !app.runs.hidden.contains(&r.info.run_id))
                                 .collect();
-                            charts::grid(ui, &keys, per_row, |ui, key| {
+                            let grid_id = ("runs-charts", title);
+                            let mv = charts::grid(ui, grid_id, &keys, per_row, |ui, key| {
                                 let data = app.runs.charts.get(key);
                                 match data {
                                     Some(Loadable::Ready(points)) => {
@@ -964,9 +971,15 @@ fn chart_view(app: &mut App, ui: &mut Ui, runs: &[Run]) {
                                     }
                                 }
                             });
+                            if let Some(mv) = mv {
+                                moved = Some((keys.clone(), mv));
+                            }
                         });
                     }
                 });
+            if let Some((shown, mv)) = moved {
+                app.apply_chart_move(exp, &shown, Some(mv));
+            }
             let _ = p;
         });
     if let Some(r) = go {
