@@ -191,10 +191,10 @@ fn steps() -> Vec<Step> {
             },
         },
         Step {
-            shot: Some("13-dark-run"),
+            shot: Some("13-light-run"),
             action: |a, ctx| {
-                a.dark = true;
-                crate::theme::apply(ctx, true);
+                a.dark = false;
+                crate::theme::apply(ctx, false);
                 if let Some(r) = run_ids(a).first().cloned() {
                     a.go(Route::Run {
                         run: r,

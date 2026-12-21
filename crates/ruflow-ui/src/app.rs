@@ -230,9 +230,10 @@ impl App {
         client: MlflowClient,
         served: Option<SocketAddr>,
     ) -> Self {
+        // Dark is the default theme; `RUFLOW_THEME=light` starts in light mode.
         let dark = std::env::var("RUFLOW_THEME")
-            .map(|t| t == "dark")
-            .unwrap_or(false);
+            .map(|t| !t.eq_ignore_ascii_case("light"))
+            .unwrap_or(true);
         theme::install_fonts(&cc.egui_ctx);
         theme::apply(&cc.egui_ctx, dark);
         egui_extras::install_image_loaders(&cc.egui_ctx);
