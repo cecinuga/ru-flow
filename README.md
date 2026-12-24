@@ -5,17 +5,30 @@
   </picture>
 </h1>
 
-**An independent, MLflow-compatible experiment tracker written in Rust.** Tracking
-server, model registry, traces, a native desktop UI and a CLI, all in one ~18 MB
-binary. No Python, no browser, no Node.
+**ru-flow is a training monitoring and experiment tracking system for machine
+learning.** It records the parameters, metrics, files and models that your training
+runs produce, and lets you inspect and compare them in a native desktop app. It is
+written in Rust and runs on your own machine or server. The tracking server, the
+desktop app and the command line come as one program of under 20 MB, and ru-flow
+itself needs no Python, browser or Node.
 
-ru-flow speaks MLflow's language on both ends:
+* **Record** every run from your training code, with the standard `mlflow` Python
+  client or the Rust client.
+* **Inspect** metric curves such as loss and accuracy, the system metrics your client
+  logs, saved artifacts and traces.
+* **Compare** runs with parallel coordinates, scatter plots, box plots and diff tables.
+* **Manage** the models worth keeping in a registry with versions, stages and aliases.
 
-* **On the wire** it serves the same REST API as `mlflow server` 3.18.2, so the
-  official Python client (`mlflow.start_run()`, `mlflow.log_metric()`,
-  `MlflowClient`, tracing, OTLP export...) works against it unchanged.
-* **On disk** it uses MLflow's exact SQLite schema, so an `mlflow.db` written by
-  Python MLflow opens in ru-flow and vice versa. You can switch back and forth.
+ru-flow is an independent, **MLflow-compatible** project:
+
+* **Same REST API** as `mlflow server` 3.18.2, so the official Python client
+  (`mlflow.start_run()`, `mlflow.log_metric()`, `MlflowClient`, tracing, OTLP
+  export...) works against it unchanged.
+* **Same SQLite schema**, so an `mlflow.db` written by Python MLflow opens in ru-flow
+  and the other way round.
+
+Some MLflow features are not available yet, see
+[what is not ported](#what-is-not-ported-yet).
 
 | Runs table | Run charts |
 |---|---|
