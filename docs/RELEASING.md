@@ -50,9 +50,10 @@ it may only read. Only one job in the whole setup can write to the repository: `
 A release is a chain, and each link has to hold before the next one starts:
 
 ```text
-version ─┬─▶ linux ───▶ try-linux (Ubuntu 22.04, 24.04, 26.04, Debian 12, 13) ─┐
-licenses ┴─▶ windows ─▶ try-windows ──────────────────────────────────────────┼─▶ publish
-ci ───────────────────────────────────────────────────────────────────────────┘
+version ─┬─▶ linux ─┬─▶ try-linux (Ubuntu 22.04, 24.04, 26.04, Debian 12, 13) ─┐
+licenses ┤          └─▶ snap (builds it and tries it) ─────────────────────────┤
+         └─▶ windows ─▶ try-windows ───────────────────────────────────────────┼─▶ publish ─▶ snap-store
+ci ────────────────────────────────────────────────────────────────────────────┘
 ```
 
 The `try-*` jobs matter most. "It compiles" and "it installs on a clean machine and opens"
@@ -202,7 +203,8 @@ sudo lxd init --auto
 sudo usermod -aG lxd "$USER"
 ```
 
-**Every version.** Put the released `.deb` in `dist/`, and nothing else. Then build and upload:
+**The first version, by hand.** Put the released `.deb` in `dist/`, and nothing else. Then build
+and upload. The store only takes the `.snap`, not the `.deb`:
 
 ```bash
 mkdir -p dist
@@ -212,5 +214,23 @@ snapcraft upload --release=stable ruflow_0.1.0_amd64.snap
 ```
 
 The store checks the upload by itself. If it passes, `sudo snap install ruflow` works for
-everyone, and existing users get the new version within a day. To try a version on yourself
+everyone, and existing users get new versions within a day. To try a version on yourself
 first, upload it with `--release=edge` and install it with `sudo snap install ruflow --edge`.
+
+**Every later version, automatically.** After publishing a release, the pipeline uploads the
+snap that it tested. For that, GitHub needs to act in your name, but it shouldn't have your
+password. So you give it a *token* that can only upload and release this one snap:
+
+```bash
+snapcraft export-login --snaps=ruflow \
+  --acls=package_access,package_push,package_update,package_release snap-token.txt
+cat snap-token.txt
+```
+
+Copy the output into a [new repository secret](https://github.com/cecinuga/ru-flow/settings/secrets/actions/new)
+named `SNAPCRAFT_STORE_CREDENTIALS`, then delete the file with `rm -f snap-token.txt`. Never
+commit it: whoever has it can publish a snap to your users.
+
+The token works for one year. After that, the job "Upload the snap to the store" fails, while
+the GitHub release is still published. Make a new token, update the secret, and re-run only
+that job. Without the secret, the job uploads nothing and leaves a warning.
