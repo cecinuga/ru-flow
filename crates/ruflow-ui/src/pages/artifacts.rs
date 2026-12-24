@@ -5,6 +5,7 @@ use crate::widgets::{self as w, pal};
 use egui::{RichText, Ui};
 use ruflow_core::entities::FileInfo;
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const MAX_PREVIEW: usize = 8 * 1024 * 1024;
@@ -140,17 +141,38 @@ pub fn select(app: &mut App, access: Access, src: &Source, path: &str, size: Opt
     );
 }
 
-fn download_dir() -> std::path::PathBuf {
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(std::path::PathBuf::from)
+/// The user's Downloads folder, or their home folder if there is none.
+fn download_dir() -> PathBuf {
+    let env = |k: &str| {
+        std::env::var_os(k)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    // In a snap, HOME is a folder of the snap itself, for one version of it.
+    let home = env("SNAP_REAL_HOME")
+        .or_else(|| env("HOME"))
+        .or_else(|| env("USERPROFILE"))
         .unwrap_or_else(|| ".".into());
-    let d = home.join("Downloads");
-    if d.is_dir() {
-        d
-    } else {
-        home
-    }
+    let config = env("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
+    let user_dirs = std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
+    xdg_download_dir(&user_dirs, &home)
+        .into_iter()
+        .chain([home.join("Downloads")])
+        .find(|d| d.is_dir())
+        .unwrap_or(home)
+}
+
+/// Linux desktops translate folder names ("Scaricati") and list them in `user-dirs.dirs`,
+/// as `XDG_DOWNLOAD_DIR="$HOME/Scaricati"` or with an absolute path.
+fn xdg_download_dir(user_dirs: &str, home: &Path) -> Option<PathBuf> {
+    let value = user_dirs
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("XDG_DOWNLOAD_DIR="))?
+        .trim_matches('"');
+    Some(match value.strip_prefix("$HOME") {
+        Some(rest) => home.join(rest.trim_start_matches('/')),
+        None => home.join(value),
+    })
 }
 
 pub fn ui(app: &mut App, ui: &mut Ui, access: Access, src: Source, uri_label: &str) {
@@ -312,5 +334,25 @@ pub fn ui(app: &mut App, ui: &mut Ui, access: Access, src: Source, uri_label: &s
     }
     if let Some((f, size)) = clicked_file {
         select(app, access, &src, &f, size);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_translated_downloads_folder() {
+        let home = Path::new("/home/ada");
+        let dir = |s: &str| xdg_download_dir(s, home);
+        assert_eq!(
+            dir("# comment\nXDG_DESKTOP_DIR=\"$HOME/Scrivania\"\nXDG_DOWNLOAD_DIR=\"$HOME/Scaricati\"\n"),
+            Some("/home/ada/Scaricati".into())
+        );
+        assert_eq!(
+            dir("XDG_DOWNLOAD_DIR=\"/data/dl\""),
+            Some("/data/dl".into())
+        );
+        assert_eq!(dir("#XDG_DOWNLOAD_DIR=\"$HOME/x\""), None);
     }
 }
