@@ -69,20 +69,48 @@ explains *why* the gap is this large.
 
 ## Install
 
-Get the file for your system from the
-[latest release](https://github.com/cecinuga/ru-flow/releases/latest):
+### Ubuntu and Debian with apt
 
-* **Windows 10 and 11:** run `ruflow-<version>-windows-x64-setup.exe`, then open ru-flow
-  from the Start menu. The `.zip` works without installing: unpack it and double-click
-  `ruflow.exe`. The files aren't signed yet, so Windows may warn you: choose *More info*,
-  then *Run anyway*.
-* **Ubuntu 22.04+ and Debian 12+:** `sudo apt install ./ruflow_<version>_amd64.deb`, then
-  open ru-flow from the applications menu.
+For 64-bit (amd64) Ubuntu 22.04+ and Debian 12+. You need `curl`. Add the ru-flow
+repository once, then install it like any other package:
 
-Both also give you the `ruflow` command used below. Opened from a menu, the app keeps its
-data in `mlflow.db` in your home folder.
+```bash
+sudo install -d /etc/apt/keyrings
+sudo curl -fsSL https://cecinuga.github.io/ru-flow-apt/ruflow.gpg -o /etc/apt/keyrings/ruflow.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/ruflow.gpg] https://cecinuga.github.io/ru-flow-apt stable main" | sudo tee /etc/apt/sources.list.d/ruflow.list
+sudo apt update
+sudo apt install ruflow
+```
 
-To build it yourself (Rust 1.95+):
+Update later with `sudo apt update && sudo apt upgrade`. A new version can appear on the
+releases page before it reaches the apt repository.
+
+### Ubuntu and Debian with a downloaded file
+
+Download `ruflow_<version>_amd64.deb` from the
+[latest release](https://github.com/cecinuga/ru-flow/releases/latest), then run:
+
+```bash
+sudo apt install ./ruflow_<version>_amd64.deb
+```
+
+### Windows 10 and 11
+
+Download `ruflow-<version>-windows-x64-setup.exe` from the
+[latest release](https://github.com/cecinuga/ru-flow/releases/latest), run it, then open
+ru-flow from the Start menu. The `.zip` works without installing: unpack it and
+double-click `ruflow.exe`. The files aren't signed yet, so Windows may warn you: choose
+*More info*, then *Run anyway*.
+
+### After installing
+
+The apt package, the `.deb` file and the Windows installer all give you the `ruflow`
+command used below. On Ubuntu and Debian, ru-flow is also in the applications menu.
+Opened from a menu, the app keeps its data in `mlflow.db` in your home folder.
+
+### Build from source
+
+With Rust 1.95+:
 
 ```bash
 cargo build --release            # produces target/release/ruflow
