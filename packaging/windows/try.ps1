@@ -44,11 +44,17 @@ $hash = (Get-FileHash "$env:RUNNER_TEMP\mesa.7z" -Algorithm SHA256).Hash
 Assert ($hash -eq '13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c') 'Mesa is the expected file'
 7z e "$env:RUNNER_TEMP\mesa.7z" "-o$app" x64\opengl32.dll x64\libgallium_wgl.dll -y | Out-Null
 
+$env:GALLIUM_DRIVER = 'llvmpipe' # the CPU renderer; Mesa would try Direct3D 12 first
+
 # RUFLOW_TOUR makes the app visit every page, save a screenshot of each, and quit.
-$env:RUFLOW_TOUR = New-Item -ItemType Directory screenshots -Force
-$ui = Start-Process $exe ui -WorkingDirectory $work -PassThru
-if (-not $ui.WaitForExit(180000)) { Stop-Process $ui; throw 'failed: the app did not finish its tour' }
-Assert ($ui.ExitCode -eq 0) 'the desktop app ran'
+$env:RUFLOW_TOUR = "$PWD\screenshots"
+$log = "$env:RUNNER_TEMP\ui.log"
+$ui = Start-Process $exe ui -WorkingDirectory $work -PassThru -RedirectStandardError $log
+$null = $ui.Handle # without this, PowerShell forgets the exit code
+$finished = $ui.WaitForExit(180000)
+Get-Content $log
+if (-not $finished) { Stop-Process $ui; throw 'failed: the app did not finish its tour' }
+Assert ($ui.ExitCode -eq 0) "the desktop app ran (exit code $($ui.ExitCode))"
 Assert ((Get-ChildItem screenshots\*.png).Count -ge 5) 'it drew its pages'
 
 Remove-Item "$app\opengl32.dll", "$app\libgallium_wgl.dll"
