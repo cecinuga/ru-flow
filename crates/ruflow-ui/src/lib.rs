@@ -24,12 +24,16 @@ pub fn run(
     served: Option<std::net::SocketAddr>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let title = format!("ruflow — {}", client.tracking_uri);
+    // Without this the window shows eframe's own icon. (Wayland ignores it and takes the
+    // icon from the desktop file that matches the app id.)
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("images/window-icon.png"))?;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(title)
             .with_inner_size([1440.0, 900.0])
             .with_min_inner_size([900.0, 560.0])
-            .with_app_id("ruflow"),
+            .with_app_id("ruflow")
+            .with_icon(icon),
         renderer: eframe::Renderer::Glow,
         multisampling: 0,
         depth_buffer: 0,
