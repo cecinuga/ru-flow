@@ -1,7 +1,6 @@
 [package]
 name = "ruflow"
 description = "MLflow-compatible experiment tracker: tracking server, native desktop UI and CLI in one binary"
-readme = "../../README.md"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

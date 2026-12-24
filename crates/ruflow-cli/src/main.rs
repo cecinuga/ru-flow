@@ -324,15 +324,18 @@ fn experiments_csv(c: &MlflowClient, exp: &str) -> ruflow_core::Result<String> {
     Ok(out)
 }
 
-fn real_main() -> Result<(), Box<dyn std::error::Error>> {
-    #[cfg_attr(not(windows), allow(unused_mut))]
-    let mut args: Vec<_> = std::env::args_os().collect();
-    // Double-clicked in Explorer: there are no arguments to give, so open the app.
+fn args() -> Vec<std::ffi::OsString> {
+    let args: Vec<_> = std::env::args_os().collect();
+    // Double-clicked in Explorer: there was no way to give a command, so open the app.
     #[cfg(all(windows, feature = "ui"))]
     if args.len() == 1 && console::is_ours() {
-        args.push("ui".into());
+        return vec![args[0].clone(), "ui".into()];
     }
-    let cli = Cli::parse_from(args);
+    args
+}
+
+fn real_main() -> Result<(), Box<dyn std::error::Error>> {
+    let cli = Cli::parse_from(args());
     match cli.cmd {
         Cmd::Server(a) => {
             let cfg = ruflow_server::ServerConfig {

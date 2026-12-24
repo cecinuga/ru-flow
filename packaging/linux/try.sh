@@ -16,8 +16,9 @@ ruflow --version
 # Only for this test. None of these may be something that the app itself needs.
 apt-get install -y --no-install-recommends curl desktop-file-utils libgl1-mesa-dri xauth xvfb
 desktop-file-validate /usr/share/applications/ruflow.desktop
+# Container images tell dpkg to leave documentation out, so look inside the package.
 for file in copyright NOTICE THIRD-PARTY-LICENSES.txt; do
-    test -s "/usr/share/doc/ruflow/$file"
+    dpkg-deb --contents "$deb" | grep "/usr/share/doc/ruflow/$file\$"
 done
 
 cd "$(mktemp -d)"

@@ -1,0 +1,22 @@
+# ruflow
+
+An independent, MLflow-compatible experiment tracker written in Rust. Tracking server,
+model registry, traces, a native desktop app and a command line, all in one program.
+
+```bash
+cargo install ruflow --locked
+```
+
+```bash
+ruflow ui                    # open ./mlflow.db in the desktop app
+ruflow server --port 5000    # a tracking server for the Python `mlflow` client
+```
+
+To install it without Rust, get the Windows installer or the `.deb` for Ubuntu and Debian
+from the [latest release](https://github.com/cecinuga/ru-flow/releases/latest). Without the
+desktop app: `cargo install ruflow --locked --no-default-features`.
+
+Screenshots, documentation and source: <https://github.com/cecinuga/ru-flow>
+
+ru-flow is not affiliated with the MLflow project, the Linux Foundation or Databricks.
+Apache-2.0. The parts that come from MLflow are listed in `NOTICE`.
