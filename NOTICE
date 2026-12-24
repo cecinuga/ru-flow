@@ -1,0 +1,53 @@
+ru-flow
+Copyright 2026 The ru-flow authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+ru-flow is an independent project. It is not affiliated with, sponsored by or
+endorsed by the MLflow project, LF Projects, LLC, the Linux Foundation or
+Databricks, Inc. The name "MLflow" is used only to say what ru-flow is
+compatible with and where the material listed below comes from.
+
+
+MLflow
+------
+This product includes material from MLflow 3.18.2
+(https://github.com/mlflow/mlflow), Copyright 2018 Databricks, Inc., licensed
+under the Apache License, Version 2.0. MLflow ships no NOTICE file of its own.
+
+Material taken from MLflow, and what was changed:
+
+* crates/ruflow-store/src/sql/schema_mlflow_3_18_2.sql
+  The SQLite schema, dumped from a database created by MLflow. Comments added.
+* crates/ruflow-core/src/names.rs
+  The word lists for random run names, converted from Python to Rust.
+* crates/ruflow-core/src/validation.rs
+  Limits, name rules and error messages, rewritten in Rust.
+* crates/ruflow-ui/src/theme.rs
+  The run color palette and the run color hash, converted from TypeScript to
+  Rust. The other colors and the layout are modelled on MLflow's web UI.
+* crates/ruflow-core/src/{error,search}.rs
+  crates/ruflow-server/src/{api,req}.rs
+  crates/ruflow-store/src/sqlite/{logged_models,registry,traces,tracking}.rs
+  Error codes and some error messages, kept word for word so that existing
+  clients see the same errors. The code around them was written for ru-flow.
+
+The ru-flow logo is original artwork and contains nothing from the MLflow logo.
+
+
+Icon fonts
+----------
+crates/ruflow-ui/src/fonts contains small subsets of these fonts, cut down to
+the glyphs that ru-flow draws. Their licenses are in the same directory, and at
+the end of THIRD-PARTY-LICENSES.txt in the downloadable packages.
+
+* Hack (MIT, with Bitstream Vera)
+* Emoji Icon Font (MIT)
+* Noto Emoji (SIL Open Font License 1.1)
+
+
+Rust libraries
+--------------
+The downloadable packages also contain the Rust libraries that ru-flow is built
+with, and the fonts of egui. Their licenses are in THIRD-PARTY-LICENSES.txt,
+inside each package.

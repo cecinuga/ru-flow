@@ -1,3 +1,6 @@
+// Contains material from MLflow 3.18.2, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+// Changed for ru-flow: see NOTICE at the root of the repository.
+
 //! Model registry: registered models, versions, stages, aliases, tags, webhooks.
 //! Prompts are registered models tagged `mlflow.prompt.is_prompt = true` and
 //! are hidden from normal model searches (same rule as MLflow).

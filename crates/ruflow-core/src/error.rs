@@ -1,3 +1,6 @@
+// Contains material from MLflow 3.18.2, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+// Changed for ru-flow: see NOTICE at the root of the repository.
+
 //! MLflow-compatible error model.
 //!
 //! MLflow's REST API reports failures as `{"error_code": "...", "message": "..."}`

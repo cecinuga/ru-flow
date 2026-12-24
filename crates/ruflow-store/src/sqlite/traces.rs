@@ -1,3 +1,6 @@
+// Contains material from MLflow 3.18.2, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+// Changed for ru-flow: see NOTICE at the root of the repository.
+
 //! Traces (MLflow 3 "V3" trace info + spans stored in the tracking store).
 //!
 //! A trace = one `trace_info` row + tags + request metadata + N `spans` rows.
