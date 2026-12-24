@@ -1,0 +1,53 @@
+# Checks every pull request and every push to main. The release workflow runs it too.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Pinned, so that a new Rust release can't break an unrelated pull request.
+  RUST: 1.100.1
+
+jobs:
+  test:
+    name: Test on ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-24.04 }
+          - { name: Windows, os: windows-2025 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install ${{ env.RUST }} --profile minimal --component clippy,rustfmt
+          rustup default ${{ env.RUST }}
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+      - name: The icon in the crate is the current logo
+        if: runner.os == 'Linux'
+        run: cmp assets/logo/ru-flow.ico crates/ruflow-cli/assets/ru-flow.ico
+      - name: Lints
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Lints without the desktop app
+        run: cargo clippy -p ruflow --no-default-features --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked

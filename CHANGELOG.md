@@ -1,0 +1,34 @@
+# Changelog
+
+The release workflow publishes the section of a version as its release notes.
+
+## 0.1.0
+
+The first public release of ru-flow, an independent, MLflow-compatible experiment
+tracker written in Rust: tracking server, model registry, traces, a native desktop
+app and a command line, all in one program.
+
+### Download
+
+| System | File |
+|---|---|
+| Windows 10, 11 (64-bit) | `ruflow-0.1.0-windows-x64-setup.exe`, or the `.zip` to run it without installing |
+| Ubuntu 22.04 or newer, Debian 12 or newer (64-bit) | `ruflow_0.1.0_amd64.deb`, then `sudo apt install ./ruflow_0.1.0_amd64.deb` |
+
+The Windows files aren't signed yet, so Windows may show "Windows protected your PC".
+Choose *More info*, then *Run anyway*. `SHA256SUMS` lets you check what you downloaded.
+
+### What works
+
+- The Python `mlflow` client works against `ruflow server` without changes. Tested with MLflow 3.18.2.
+- An `mlflow.db` made by MLflow 3.18.2 opens in ru-flow, and the other way round.
+- Experiments, runs, metrics, artifacts, logged models, model registry, prompts, webhooks and traces.
+- The desktop app opens a local database directly, or connects to a server.
+
+### Not there yet
+
+- PostgreSQL and MySQL, S3/GCS/Azure artifact storage, user accounts, and MLflow's
+  GenAI evaluation tools. The [README](https://github.com/cecinuga/ru-flow#what-is-not-ported-yet)
+  has the full list.
+
+ru-flow is not affiliated with the MLflow project, the Linux Foundation or Databricks.

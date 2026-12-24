@@ -1,0 +1,170 @@
+# Releasing ru-flow
+
+How a commit becomes something that people can download, and why each step is there.
+Like the [architecture guide](ARCHITECTURE.md): the idea first, then the practice.
+
+1. [Make a release](#1-make-a-release)
+2. [What the pipelines do](#2-what-the-pipelines-do)
+3. [Why the packages are built this way](#3-why-the-packages-are-built-this-way)
+4. [Publish the crates on crates.io](#4-publish-the-crates-on-cratesio)
+
+---
+
+## 1. Make a release
+
+1. In `Cargo.toml`, set `version` (in one place under `[workspace.package]`, and in the five
+   `ruflow-*` lines under `[workspace.dependencies]`). Run `cargo check` to update `Cargo.lock`.
+2. In `CHANGELOG.md`, add a section `## <version>`. It becomes the text of the release.
+3. Merge that into `main` through a pull request.
+4. Tag the merged commit and push the tag:
+
+   ```bash
+   git switch main && git pull
+   git tag -a v0.2 -m "ru-flow 0.2"
+   git push origin v0.2
+   ```
+
+About 20 minutes later the release is public, with its files. `v0.2` is short for `v0.2.0`.
+If the tag and `Cargo.toml` disagree, the pipeline stops before building anything.
+
+If a build fails, nothing is published. Fix it on `main`, then move the tag:
+`git tag -d v0.2 && git push origin :v0.2`, and tag again. Only do that while the release
+doesn't exist yet. Once people may have downloaded a version, make a new one instead.
+
+## 2. What the pipelines do
+
+**Theory.** *Continuous integration* (CI) asks "is this change OK?" on every pull request.
+*Continuous delivery* (CD) asks "can I hand this to people?", and does it. They are separate
+files because they need different rights: CI runs on code that nobody has reviewed yet, so
+it may only read. Only one job in the whole setup can write to the repository: `publish`.
+
+**Practice.**
+
+| File | Runs on | Does |
+|---|---|---|
+| `.github/workflows/ci.yml` | every pull request, every push to `main` | formatting, lints and tests, on Linux and Windows |
+| `.github/workflows/release.yml` | every `v*` tag | CI again, builds the packages, tries them, publishes |
+| the same, without publishing | pull requests that touch the packaging | finds a broken package before the tag |
+
+A release is a chain, and each link has to hold before the next one starts:
+
+```text
+version ─┬─▶ linux ───▶ try-linux (Ubuntu 22.04, 24.04, 26.04, Debian 12, 13) ─┐
+licenses ┴─▶ windows ─▶ try-windows ──────────────────────────────────────────┼─▶ publish
+ci ───────────────────────────────────────────────────────────────────────────┘
+```
+
+The `try-*` jobs matter most. "It compiles" and "it installs on a clean machine and opens"
+are different claims, and only the second one is what a user gets. So they install the real
+package on a system that has never seen Rust, start the server, log a run, open the desktop
+app on a virtual screen, let it visit every page, and count the screenshots.
+
+You can run the Linux one yourself:
+
+```bash
+docker run --rm -v "$PWD:/src" -w /src debian:12 packaging/linux/try.sh dist/ruflow_0.1.0_amd64.deb
+```
+
+Two habits worth copying to other projects:
+
+* **Actions are pinned to a commit** (`uses: actions/checkout@3d3c42e…`), not to a tag. A tag
+  can be moved to different code by whoever controls that repository; a commit hash can't.
+* **Release builds use no cache.** A cache is written by earlier runs, so using one would mean
+  trusting those runs with the binary that people download.
+
+## 3. Why the packages are built this way
+
+**One `.deb` for five systems.** A Linux program asks for symbols of the C library (glibc)
+by version. glibc keeps old versions of its symbols forever, but can't have the ones that were
+added later. So a binary works on the glibc it was built with *and newer*, never older.
+Building on the oldest system we support (Ubuntu 22.04, glibc 2.35) covers all the others.
+To see it: `objdump -T target/release/ruflow | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1`.
+
+**Libraries that no tool can see.** `$auto` in `[package.metadata.deb]` runs `dpkg-shlibdeps`,
+which lists the libraries that the binary is *linked* to. But the window and OpenGL libraries are
+opened at runtime with `dlopen`, because the program can't know in advance whether it will meet
+X11 or Wayland. They are only strings in the binary, so they're listed by hand in
+`crates/ruflow-cli/Cargo.toml`.
+
+**Windows gets one self-contained `.exe`.** `-C target-feature=+crt-static` puts Microsoft's C
+runtime inside the program. Without it, a PC without the "Visual C++ Redistributable" answers
+"VCRUNTIME140.dll was not found".
+
+**A console program with a window.** On Windows, a program declares in its header whether it's
+a console or a GUI program. `ruflow` is both. It's marked as console, so that `ruflow server`
+prints to the terminal, and it closes its own console window when it opens the app from the
+Start menu (`crates/ruflow-cli/src/console.rs`).
+
+**Unsigned, for now.** Windows warns about programs without a code-signing certificate, which
+costs money or an application to a program for open source. `SHA256SUMS` proves that a
+download is the file that the pipeline made, but doesn't remove the warning.
+
+**Licenses travel with the binary.** MLflow's license (Apache-2.0, section 4) and those of
+almost every library ask that their text goes along with every copy, compiled ones included. So
+each package has `LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSES.txt`. The last one is made by
+`cargo-about` from the libraries in `Cargo.lock`. A new library under a license that isn't in
+`about.toml` stops the release, so nobody ships one by accident.
+
+## 4. Publish the crates on crates.io
+
+**Theory.** GitHub releases are for people who want the program. crates.io is for Rust
+developers: `cargo install ruflow` builds the program from source, and `cargo add ruflow-client`
+puts the client in their own project. Three rules shape everything:
+
+* **It's permanent.** You can't delete or overwrite a version. `cargo yank` only stops new
+  projects from choosing it. Names are first come, first served.
+* **A crate must stand on its own.** Cargo uploads one folder per crate, so nothing may point
+  outside of it, and every `path = "..."` dependency also needs a `version`. That's why each crate
+  has links to `LICENSE` and `NOTICE`: cargo replaces them with the real files.
+* **Dependencies go first.** crates.io refuses a crate whose dependencies it doesn't know yet.
+  The order is `ruflow-core`, `ruflow-store`, `ruflow-client`, `ruflow-server`, `ruflow-ui`,
+  `ruflow`. `cargo publish --workspace` works it out.
+
+**Practice, the first time.** Use Linux or macOS, because of the links.
+
+1. Log in on [crates.io](https://crates.io) with GitHub, and confirm your email address under
+   [Account Settings](https://crates.io/settings/profile).
+2. Create a token under [API Tokens](https://crates.io/settings/tokens), with the scopes
+   `publish-new` and `publish-update`, and give it to cargo. Treat it like a password.
+
+   ```bash
+   cargo login
+   ```
+3. Start from the released commit, and rehearse. This builds every crate from exactly the
+   files that would be uploaded, but uploads nothing:
+
+   ```bash
+   git switch --detach v0.1
+   cargo publish --workspace --dry-run
+   ```
+4. Publish:
+
+   ```bash
+   cargo publish --workspace
+   ```
+
+   crates.io lets you create 5 new crates at once, then one every 10 minutes, and ru-flow has 6.
+   So expect the last one to be refused with "429 Too Many Requests". Wait 10 minutes, then run
+   `cargo publish -p ruflow`. Updates have a much higher limit, so this only happens once.
+5. Check it like a user would: `cargo install ruflow --locked`.
+
+**From then on, without a token.** Once the crates exist, crates.io can trust this repository
+directly ([Trusted Publishing](https://crates.io/docs/trusted-publishing)): in the settings of
+each crate, add `cecinuga/ru-flow` and the workflow file, and a job can then publish with a
+token that lives for minutes and is stored nowhere. That job would go after `publish` in
+`release.yml`:
+
+```yaml
+  crates:
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write # proves to crates.io that this is our repository
+    steps:
+      - uses: actions/checkout@v7
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - run: cargo publish --workspace
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+```

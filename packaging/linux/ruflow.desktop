@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ru-flow
+GenericName=Experiment tracker
+Comment=Track machine learning runs, metrics, models and traces
+Exec=ruflow ui
+Icon=ruflow
+Terminal=false
+Categories=Development;
+Keywords=mlflow;machine learning;experiments;metrics;models;
+StartupWMClass=ruflow

@@ -54,15 +54,32 @@ The numbers come from `measure.py`-style scripts described in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#7-measuring-it-honestly), which also
 explains *why* the gap is this large.
 
-## Quick start
+## Install
+
+Get the file for your system from the
+[latest release](https://github.com/cecinuga/ru-flow/releases/latest):
+
+* **Windows 10 and 11:** run `ruflow-<version>-windows-x64-setup.exe`, then open ru-flow
+  from the Start menu. The `.zip` works without installing: unpack it and double-click
+  `ruflow.exe`. The files aren't signed yet, so Windows may warn you: choose *More info*,
+  then *Run anyway*.
+* **Ubuntu 22.04+ and Debian 12+:** `sudo apt install ./ruflow_<version>_amd64.deb`, then
+  open ru-flow from the applications menu.
+
+Both also give you the `ruflow` command used below. Opened from a menu, the app keeps its
+data in `mlflow.db` in your home folder.
+
+To build it yourself (Rust 1.95+):
 
 ```bash
-cargo build --release            # needs Rust 1.95+; produces target/release/ruflow
+cargo build --release            # produces target/release/ruflow
 ```
 
 Linux needs the usual windowing libs for the UI (`libxkbcommon-x11-0`,
 `libgl1`, `libwayland-client0`). Build without the UI with
-`cargo build --release -p ruflow-cli --no-default-features`.
+`cargo build --release -p ruflow --no-default-features`.
+
+## Quick start
 
 ### Desktop app on a local database (no server at all)
 
@@ -191,6 +208,8 @@ crates/
   ruflow-cli     the `ruflow` binary
 docs/
   ARCHITECTURE.md   how MLflow works, how ru-flow maps onto it, and why it is lighter
+  RELEASING.md      how releases are built, tested and published
+packaging/          the .deb, the Windows installer, and the scripts that try them out
 ```
 
 `cargo test --workspace` runs the unit and integration tests. The compatibility
@@ -200,6 +219,10 @@ described in the architecture guide.
 
 ## License
 
-Apache-2.0, like MLflow. The icon fonts in `crates/ruflow-ui/src/fonts` are tiny
-subsets of Hack (MIT), Emoji Icon Font (MIT) and Noto Emoji (OFL); their
-licenses sit next to them.
+Apache-2.0, see [LICENSE](LICENSE). Some parts come from MLflow, which is also under
+Apache-2.0: the database schema, the word lists for run names, the chart colors and some
+error messages. [NOTICE](NOTICE) lists them, together with the fonts.
+
+ru-flow is an independent project. It is not affiliated with, sponsored by or endorsed by
+the MLflow project, the Linux Foundation or Databricks. "MLflow" is used here only to say
+what ru-flow is compatible with.
