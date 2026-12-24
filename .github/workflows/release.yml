@@ -1,6 +1,7 @@
 # Builds the downloads, installs them on every supported system, and publishes them.
 #
-# * On a tag (v0.1, v0.2.1...): everything, ending with a public GitHub release.
+# * On a tag (v0.1, v0.2.1...): everything, ending with a public GitHub release and
+#   the upload to the Snap Store.
 # * On a pull request that touches the packaging: everything except the publishing,
 #   so a broken package shows up before the tag, not after.
 #
@@ -236,3 +237,23 @@ jobs:
           (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
             --title "ru-flow ${GITHUB_REF_NAME#v}" --notes-file notes.md
+
+  snap-store:
+    name: Upload the snap to the store
+    needs: publish # so it also only runs on tags
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: snap
+      - name: Upload
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then
+            echo "::warning::The snap was not uploaded: the secret SNAPCRAFT_STORE_CREDENTIALS is not set. See docs/RELEASING.md, section 5."
+            exit 0
+          fi
+          sudo snap install snapcraft --classic
+          snapcraft upload --release=stable ruflow_*.snap
