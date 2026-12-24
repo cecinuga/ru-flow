@@ -69,10 +69,7 @@ impl MlflowClient {
     pub fn local(sqlite_uri: &str, default_artifact_root: Option<&str>) -> Result<Self> {
         let root = match default_artifact_root {
             Some(r) => r.to_string(),
-            None => std::env::current_dir()?
-                .join("mlruns")
-                .to_string_lossy()
-                .into_owned(),
+            None => ruflow_store::default_artifact_root()?,
         };
         let store = Arc::new(SqliteStore::open(sqlite_uri, &root)?);
         Ok(Self::from_sqlite(store, sqlite_uri))

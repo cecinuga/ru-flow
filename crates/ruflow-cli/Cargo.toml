@@ -1,9 +1,13 @@
 [package]
-name = "ruflow-cli"
-description = "ruflow: MLflow rewritten in Rust — server, native desktop UI and CLI in one binary"
+name = "ruflow"
+description = "MLflow-compatible experiment tracker: tracking server, native desktop UI and CLI in one binary"
+readme = "../../README.md"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
 
 [[bin]]
 name = "ruflow"
@@ -24,3 +28,44 @@ serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
 env_logger.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+
+# Puts the icon and version details into ruflow.exe.
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[package.metadata.deb]
+name = "ruflow"
+maintainer = "The ru-flow authors <35763925+cecinuga@users.noreply.github.com>"
+copyright = "2026 The ru-flow authors"
+section = "science"
+priority = "optional"
+extended-description = """
+Tracks machine learning experiments: runs, parameters, metrics, artifacts,
+models and traces. Works with the Python mlflow client and with existing
+mlflow.db files. Includes a tracking server, a desktop app and a command line.
+ru-flow is an independent project, not affiliated with the MLflow project."""
+# $auto finds the libraries that the binary links to. The desktop app loads the
+# others at runtime (X11, Wayland, OpenGL), so they have to be named here.
+depends = "$auto, libgl1, libegl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-egl1, libwayland-cursor0"
+recommends = "libgl1-mesa-dri, xdg-utils"
+license-file = ["../../LICENSE", "0"]
+assets = [
+    ["target/release/ruflow", "usr/bin/", "755"],
+    ["../../packaging/linux/ruflow.desktop", "usr/share/applications/", "644"],
+    ["../../assets/logo/ru-flow-icon.svg", "usr/share/icons/hicolor/scalable/apps/ruflow.svg", "644"],
+    ["../../assets/logo/png/icon-16.png", "usr/share/icons/hicolor/16x16/apps/ruflow.png", "644"],
+    ["../../assets/logo/png/icon-24.png", "usr/share/icons/hicolor/24x24/apps/ruflow.png", "644"],
+    ["../../assets/logo/png/icon-32.png", "usr/share/icons/hicolor/32x32/apps/ruflow.png", "644"],
+    ["../../assets/logo/png/icon-48.png", "usr/share/icons/hicolor/48x48/apps/ruflow.png", "644"],
+    ["../../assets/logo/png/icon-64.png", "usr/share/icons/hicolor/64x64/apps/ruflow.png", "644"],
+    ["../../assets/logo/png/icon-128.png", "usr/share/icons/hicolor/128x128/apps/ruflow.png", "644"],
+    ["../../assets/logo/png/icon-256.png", "usr/share/icons/hicolor/256x256/apps/ruflow.png", "644"],
+    ["../../assets/logo/png/icon-512.png", "usr/share/icons/hicolor/512x512/apps/ruflow.png", "644"],
+    ["../../NOTICE", "usr/share/doc/ruflow/", "644"],
+    ["../../README.md", "usr/share/doc/ruflow/", "644"],
+    # Written by `cargo about generate`, see docs/RELEASING.md.
+    ["../../target/THIRD-PARTY-LICENSES.txt", "usr/share/doc/ruflow/", "644"],
+]

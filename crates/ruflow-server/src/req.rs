@@ -1,3 +1,6 @@
+// Contains material from MLflow 3.18.2, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+// Changed for ru-flow: see NOTICE at the root of the repository.
+
 //! Request decoding shared by all handlers.
 //!
 //! MLflow accepts the *same* message either as a JSON body (POST/PATCH/DELETE)
@@ -10,43 +13,14 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
+/// Query strings are form-encoded: `+` is a space.
+fn form_decode(s: &str) -> String {
+    ruflow_core::util::percent_decode(&s.replace('+', " "))
+}
+
 pub struct Req {
     pub body: Map<String, Value>,
     pub path: HashMap<String, String>,
-}
-
-fn percent_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'+' => {
-                out.push(b' ');
-                i += 1;
-            }
-            b'%' if i + 2 < bytes.len() => {
-                let hex = std::str::from_utf8(&bytes[i + 1..i + 3])
-                    .ok()
-                    .and_then(|h| u8::from_str_radix(h, 16).ok());
-                match hex {
-                    Some(b) => {
-                        out.push(b);
-                        i += 3;
-                    }
-                    None => {
-                        out.push(b'%');
-                        i += 1;
-                    }
-                }
-            }
-            b => {
-                out.push(b);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// `a=1&b=2&b=3` → `{"a": "1", "b": ["2", "3"]}`.
@@ -54,7 +28,7 @@ pub fn query_to_json(q: &str) -> Map<String, Value> {
     let mut m: Map<String, Value> = Map::new();
     for pair in q.split('&').filter(|p| !p.is_empty()) {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-        let (k, v) = (percent_decode(k), percent_decode(v));
+        let (k, v) = (form_decode(k), form_decode(v));
         // `a[]=x` style arrays
         let k = k.strip_suffix("[]").map(str::to_string).unwrap_or(k);
         match m.get_mut(&k) {

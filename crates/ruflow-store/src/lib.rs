@@ -8,5 +8,5 @@
 pub mod artifacts;
 pub mod sqlite;
 
-pub use artifacts::LocalArtifactRepo;
+pub use artifacts::{default_artifact_root, LocalArtifactRepo};
 pub use sqlite::{append_to_uri_path, sqlite_path_from_uri, SqliteStore};
