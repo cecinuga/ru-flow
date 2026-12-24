@@ -7,6 +7,7 @@ Like the [architecture guide](ARCHITECTURE.md): the idea first, then the practic
 2. [What the pipelines do](#2-what-the-pipelines-do)
 3. [Why the packages are built this way](#3-why-the-packages-are-built-this-way)
 4. [Publish the crates on crates.io](#4-publish-the-crates-on-cratesio)
+5. [Publish the snap](#5-publish-the-snap)
 
 ---
 
@@ -168,3 +169,48 @@ token that lives for minutes and is stored nowhere. That job would go after `pub
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 ```
+
+## 5. Publish the snap
+
+**Theory.** A `.deb` uses the libraries of the system it's installed on. A snap brings its own
+and runs in a *sandbox*: it only sees what its recipe asks for (the `plugs` in
+`snap/snapcraft.yaml`) and what the store or the user allows. For ru-flow, that means it can
+open databases in the visible part of the home folder, and nowhere else unless the user runs
+`sudo snap connect ruflow:removable-media`. In return, one snap runs on many Linux systems,
+and it updates by itself.
+
+The recipe compiles nothing. It unpacks the `.deb` from the release, so people get the same
+program either way, and the version can't differ. The release pipeline builds the snap and
+opens the app inside the sandbox before anything is published.
+
+**Practice, the first time.** Create an account on [login.ubuntu.com](https://login.ubuntu.com),
+then log in on the [store's dashboard](https://dashboard.snapcraft.io/) once to accept the
+developer terms. Without that, `snapcraft` answers "Developer has not signed agreement". Then:
+
+```bash
+sudo snap install snapcraft --classic
+snapcraft login
+snapcraft register ruflow
+```
+
+`snapcraft` builds inside a clean container, which LXD runs. Set that up once too. Log out
+and in again afterwards, so that your user really is in the `lxd` group:
+
+```bash
+sudo snap install lxd
+sudo lxd init --auto
+sudo usermod -aG lxd "$USER"
+```
+
+**Every version.** Put the released `.deb` in `dist/`, and nothing else. Then build and upload:
+
+```bash
+mkdir -p dist
+curl -fL --output-dir dist -O https://github.com/cecinuga/ru-flow/releases/download/v0.1/ruflow_0.1.0_amd64.deb
+snapcraft pack
+snapcraft upload --release=stable ruflow_0.1.0_amd64.snap
+```
+
+The store checks the upload by itself. If it passes, `sudo snap install ruflow` works for
+everyone, and existing users get the new version within a day. To try a version on yourself
+first, upload it with `--release=edge` and install it with `sudo snap install ruflow --edge`.

@@ -1,0 +1,54 @@
+# The snap for the Snap Store. It doesn't compile anything: it repacks the .deb, so
+# both contain the same program. Put the .deb in dist/ and run `snapcraft pack`.
+name: ruflow
+title: ru-flow
+summary: Training monitoring and experiment tracking, MLflow-compatible
+description: |
+  ru-flow is a training monitoring and experiment tracking system for machine
+  learning. It records the parameters, metrics, files and models that your training
+  runs produce, and lets you inspect and compare them in a native desktop app.
+
+  It works with the Python mlflow client and with existing mlflow.db files. The
+  desktop app (`ruflow ui`), the tracking server (`ruflow server`) and the command
+  line are one small program, written in Rust.
+
+  This snap can open databases in your home folder, except in hidden folders. For
+  databases on other drives, run `sudo snap connect ruflow:removable-media`.
+
+  ru-flow is an independent project. It is not affiliated with the MLflow project,
+  the Linux Foundation or Databricks.
+license: Apache-2.0
+icon: assets/logo/png/icon-256.png
+website: https://github.com/cecinuga/ru-flow
+source-code: https://github.com/cecinuga/ru-flow
+issues: https://github.com/cecinuga/ru-flow/issues
+contact: https://github.com/cecinuga/ru-flow/issues
+adopt-info: ruflow # takes the version from the .deb
+
+base: core24
+grade: stable
+confinement: strict
+platforms:
+  amd64:
+
+apps:
+  ruflow:
+    command: usr/bin/ruflow
+    desktop: usr/share/applications/ruflow.desktop
+    # Brings OpenGL, X11 and Wayland into the sandbox. Ubuntu already has the shared
+    # snaps that it uses.
+    extensions: [gnome]
+    plugs:
+      - home
+      - network
+      - network-bind # ruflow server
+      - removable-media
+
+parts:
+  ruflow:
+    plugin: nil
+    source: dist
+    override-build: |
+      deb=$(ls "$CRAFT_PART_SRC"/ruflow_*_amd64.deb)
+      dpkg-deb --extract "$deb" "$CRAFT_PART_INSTALL"
+      craftctl set version="$(dpkg-deb --field "$deb" Version)"
