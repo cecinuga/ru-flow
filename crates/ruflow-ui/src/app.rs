@@ -478,9 +478,17 @@ impl App {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.add_space(8.0);
-            ui.label(RichText::new("ru").size(22.0).strong().color(p.text));
-            ui.add_space(-8.0);
-            ui.label(RichText::new("flow").size(22.0).italics().color(p.primary));
+            // Exported from assets/logo at twice this height, so it is sharp on HiDPI too.
+            let logo = if self.dark {
+                egui::include_image!("images/sidebar-logo-dark.png")
+            } else {
+                egui::include_image!("images/sidebar-logo-light.png")
+            };
+            ui.add(
+                egui::Image::new(logo)
+                    .fit_to_exact_size(egui::vec2(155.0, 34.0))
+                    .alt_text("ru-flow"),
+            );
         });
         ui.horizontal(|ui| {
             ui.add_space(8.0);
