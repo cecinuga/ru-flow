@@ -1,7 +1,13 @@
-# ru-flow
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/ru-flow-logo-dark.svg">
+    <img alt="ru-flow" src="assets/logo/ru-flow-logo-light.svg" width="440">
+  </picture>
+</h1>
 
-**MLflow, rewritten in Rust.** Tracking server, model registry, traces, a native
-desktop UI and a CLI, all in one ~18 MB binary. No Python, no browser, no Node.
+**An independent, MLflow-compatible experiment tracker written in Rust.** Tracking
+server, model registry, traces, a native desktop UI and a CLI, all in one ~18 MB
+binary. No Python, no browser, no Node.
 
 ru-flow speaks MLflow's language on both ends:
 
