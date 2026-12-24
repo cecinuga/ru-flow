@@ -193,6 +193,15 @@ snapcraft login
 snapcraft register ruflow
 ```
 
+`snapcraft` builds inside a clean container, which LXD runs. Set that up once too. Log out
+and in again afterwards, so that your user really is in the `lxd` group:
+
+```bash
+sudo snap install lxd
+sudo lxd init --auto
+sudo usermod -aG lxd "$USER"
+```
+
 **Every version.** Put the released `.deb` in `dist/`, and nothing else. Then build and upload:
 
 ```bash
