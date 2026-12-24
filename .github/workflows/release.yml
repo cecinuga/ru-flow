@@ -1,0 +1,212 @@
+# Builds the downloads, installs them on every supported system, and publishes them.
+#
+# * On a tag (v0.1, v0.2.1...): everything, ending with a public GitHub release.
+# * On a pull request that touches the packaging: everything except the publishing,
+#   so a broken package shows up before the tag, not after.
+#
+# How to make a release: docs/RELEASING.md
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - packaging/**
+      - assets/logo/**
+      - about.*
+      - Cargo.lock
+      - "**/Cargo.toml"
+      - "**/build.rs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST: 1.100.1
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: packaging/version.sh >> "$GITHUB_OUTPUT"
+
+  ci:
+    name: CI
+    if: github.event_name != 'pull_request' # pull requests run CI on their own
+    uses: ./.github/workflows/ci.yml
+
+  licenses:
+    name: Collect third-party licenses
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_ABOUT: 0.9.3
+      CARGO_ABOUT_SHA256: 3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install cargo-about
+        run: |
+          name="cargo-about-$CARGO_ABOUT-x86_64-unknown-linux-musl"
+          curl -fsSL --retry 3 -o /tmp/about.tar.gz \
+            "https://github.com/EmbarkStudios/cargo-about/releases/download/$CARGO_ABOUT/$name.tar.gz"
+          echo "$CARGO_ABOUT_SHA256  /tmp/about.tar.gz" | sha256sum --check
+          tar -xzf /tmp/about.tar.gz -C ~/.cargo/bin --strip-components 1 "$name/cargo-about"
+      - run: packaging/third-party-licenses.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: licenses
+          path: target/THIRD-PARTY-LICENSES.txt
+          if-no-files-found: error
+
+  linux:
+    name: Build for Ubuntu and Debian
+    needs: [version, licenses]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # A binary runs on the glibc it was built with and on newer ones, never on older
+    # ones. Building on the oldest supported system makes one package fit them all.
+    container: ubuntu:22.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CARGO_DEB: 3.8.0
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          curl -fsSL --retry 3 https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$RUST"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: licenses
+          path: target
+      - run: cargo install cargo-deb --version "$CARGO_DEB" --locked
+      - run: cargo build --release --locked -p ruflow
+      - run: |
+          mkdir dist
+          cargo deb -p ruflow --no-build --deb-version "$VERSION" -o "dist/ruflow_${VERSION}_amd64.deb"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-linux
+          path: dist/
+          if-no-files-found: error
+
+  windows:
+    name: Build for Windows
+    needs: [version, licenses]
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      # Put the C runtime inside the .exe, so nobody has to install the VC++ redistributable.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install $env:RUST --profile minimal
+          rustup default $env:RUST
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: licenses
+          path: target
+      - run: cargo build --release --locked -p ruflow
+      - name: Make the installer and the zip
+        run: packaging/windows/package.ps1 -Version $env:VERSION
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-windows
+          path: dist/
+          if-no-files-found: error
+
+  try-linux:
+    name: Try it on ${{ matrix.system }}
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container: ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04", "debian:12", "debian:13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-linux
+          path: dist
+      - run: packaging/linux/try.sh dist/*.deb
+
+  try-windows:
+    name: Try it on Windows
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-windows
+          path: dist
+      - run: packaging/windows/try.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots-windows
+          path: screenshots/
+
+  publish:
+    name: Publish
+    if: github.event_name == 'push' # only tags get here, see `on:`
+    needs: [version, ci, try-linux, try-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # to create the release
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+      - name: Create the release
+        run: |
+          packaging/release-notes.sh "$VERSION" > notes.md
+          (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --title "ru-flow ${GITHUB_REF_NAME#v}" --notes-file notes.md

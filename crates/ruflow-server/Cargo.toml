@@ -4,6 +4,9 @@ description = "MLflow-compatible REST tracking server (tracking, registry, artif
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
 
 [dependencies]
 ruflow-core.workspace = true

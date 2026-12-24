@@ -1,9 +1,12 @@
 [package]
 name = "ruflow-ui"
-description = "Native desktop UI for ru-flow (MLflow's UI, rebuilt with egui — no browser)"
+description = "Native desktop UI for ru-flow, an MLflow-compatible experiment tracker (egui, no browser)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
 
 [dependencies]
 ruflow-core.workspace = true

@@ -1,0 +1,21 @@
+Libraries and fonts included in ru-flow
+=======================================
+
+ru-flow itself is under the Apache License 2.0, see LICENSE and NOTICE.
+The packages also contain the Rust libraries below, grouped by license text.
+
+{{#each overview}}
+* {{{name}}}: {{count}}
+{{/each}}
+{{#each licenses}}
+
+================================================================================
+{{{name}}}
+
+Used by:
+{{#each used_by}}
+  - {{{crate.name}}} {{{crate.version}}} {{#if crate.repository}}({{{crate.repository}}}){{/if}}
+{{/each}}
+--------------------------------------------------------------------------------
+{{{text}}}
+{{/each}}

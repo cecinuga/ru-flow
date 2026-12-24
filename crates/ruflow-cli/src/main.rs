@@ -9,6 +9,9 @@ use ruflow_core::util;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+#[cfg(windows)]
+mod console;
+
 #[derive(Parser)]
 #[command(name = "ruflow", version, about = "MLflow, rewritten in Rust: tracking server + native desktop UI", long_about = None)]
 struct Cli {
@@ -321,8 +324,18 @@ fn experiments_csv(c: &MlflowClient, exp: &str) -> ruflow_core::Result<String> {
     Ok(out)
 }
 
+fn args() -> Vec<std::ffi::OsString> {
+    let args: Vec<_> = std::env::args_os().collect();
+    // Double-clicked in Explorer: there was no way to give a command, so open the app.
+    #[cfg(all(windows, feature = "ui"))]
+    if args.len() == 1 && console::is_ours() {
+        return vec![args[0].clone(), "ui".into()];
+    }
+    args
+}
+
 fn real_main() -> Result<(), Box<dyn std::error::Error>> {
-    let cli = Cli::parse();
+    let cli = Cli::parse_from(args());
     match cli.cmd {
         Cmd::Server(a) => {
             let cfg = ruflow_server::ServerConfig {
@@ -348,12 +361,15 @@ fn real_main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 let store = std::sync::Arc::new(ruflow_store::SqliteStore::open(
                     &a.tracking_uri,
-                    &std::env::current_dir()?.join("mlruns").to_string_lossy(),
+                    &ruflow_store::default_artifact_root()?,
                 )?);
                 let state = std::sync::Arc::new(ruflow_server::AppState::from_sqlite(store, None));
                 served = Some(ruflow_server::spawn_background(state, &a.serve_host, port)?);
             }
-            ruflow_ui::run(client, served)?;
+            ruflow_ui::run(client, served, || {
+                #[cfg(windows)]
+                console::close();
+            })?;
         }
         Cmd::Experiments(cmd) => match cmd {
             ExpCmd::Create {
@@ -558,6 +574,8 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("Error: {e}");
+            #[cfg(windows)]
+            console::keep_open();
             ExitCode::FAILURE
         }
     }

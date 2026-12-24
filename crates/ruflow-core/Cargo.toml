@@ -1,9 +1,12 @@
 [package]
 name = "ruflow-core"
-description = "Entities, errors, search DSL and store interfaces for ru-flow (Rust MLflow)"
+description = "Entities, errors, search DSL and store interfaces for ru-flow, an MLflow-compatible experiment tracker"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
 
 [dependencies]
 serde.workspace = true

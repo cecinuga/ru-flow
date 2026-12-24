@@ -1,3 +1,6 @@
+// Contains material from MLflow 3.18.2, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+// Changed for ru-flow: see NOTICE at the root of the repository.
+
 //! Logged models (MLflow 3): first-class model entities with their own
 //! params, tags and metrics, linked to the runs that produced/consumed them.
 

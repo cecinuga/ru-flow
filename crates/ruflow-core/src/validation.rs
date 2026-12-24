@@ -1,3 +1,6 @@
+// Contains material from MLflow 3.18.2, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+// Changed for ru-flow: see NOTICE at the root of the repository.
+
 //! Input validation with MLflow's limits and messages (`mlflow/utils/validation.py`).
 
 use crate::entities::{Metric, Param, RunTag};

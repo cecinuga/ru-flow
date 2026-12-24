@@ -7,14 +7,15 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/cecinuga/ru-flow"
+keywords = ["mlflow", "mlops", "machine-learning", "experiment-tracking"]
 rust-version = "1.95"
 
 [workspace.dependencies]
-ruflow-core = { path = "crates/ruflow-core" }
-ruflow-store = { path = "crates/ruflow-store" }
-ruflow-server = { path = "crates/ruflow-server" }
-ruflow-client = { path = "crates/ruflow-client" }
-ruflow-ui = { path = "crates/ruflow-ui" }
+ruflow-core = { path = "crates/ruflow-core", version = "0.1.0" }
+ruflow-store = { path = "crates/ruflow-store", version = "0.1.0" }
+ruflow-server = { path = "crates/ruflow-server", version = "0.1.0" }
+ruflow-client = { path = "crates/ruflow-client", version = "0.1.0" }
+ruflow-ui = { path = "crates/ruflow-ui", version = "0.1.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }

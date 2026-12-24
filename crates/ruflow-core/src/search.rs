@@ -1,3 +1,6 @@
+// Contains material from MLflow 3.18.2, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+// Changed for ru-flow: see NOTICE at the root of the repository.
+
 //! MLflow's search mini-language: filters, `order_by` clauses and page tokens.
 //!
 //! MLflow parses filters with `sqlparse` and then validates them per entity

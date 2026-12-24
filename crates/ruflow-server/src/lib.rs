@@ -521,9 +521,7 @@ impl ServerConfig {
         match &self.default_artifact_root {
             Some(r) => r.clone(),
             None if self.serve_artifacts => "mlflow-artifacts:/".into(),
-            None => std::env::current_dir()
-                .map(|d| d.join("mlruns").display().to_string())
-                .unwrap_or_else(|_| "./mlruns".into()),
+            None => ruflow_store::default_artifact_root().unwrap_or_else(|_| "./mlruns".into()),
         }
     }
 }

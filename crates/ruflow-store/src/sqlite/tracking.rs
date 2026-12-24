@@ -1,3 +1,6 @@
+// Contains material from MLflow 3.18.2, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+// Changed for ru-flow: see NOTICE at the root of the repository.
+
 //! Experiments, runs, metrics, params, tags and dataset inputs.
 
 use super::search_sql::{self, text, SqlExpr};

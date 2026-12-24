@@ -19,9 +19,11 @@ mod worker;
 
 use ruflow_client::MlflowClient;
 
+/// Open the app and block until it is closed. `on_open` runs once the window exists.
 pub fn run(
     client: MlflowClient,
     served: Option<std::net::SocketAddr>,
+    on_open: impl FnOnce() + 'static,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let title = format!("ruflow — {}", client.tracking_uri);
     // Without this the window shows eframe's own icon. (Wayland ignores it and takes the
@@ -43,7 +45,10 @@ pub fn run(
     eframe::run_native(
         "ruflow",
         options,
-        Box::new(move |cc| Ok(Box::new(app::App::new(cc, client, served)))),
+        Box::new(move |cc| {
+            on_open();
+            Ok(Box::new(app::App::new(cc, client, served)))
+        }),
     )?;
     Ok(())
 }

@@ -32,12 +32,30 @@ pub fn safe_rel_path(path: &str) -> Result<PathBuf> {
     Ok(out)
 }
 
-/// Strip a `file://` scheme; percent-decoding is not needed for MLflow-generated URIs.
+/// `file:///abs`, `file://localhost/abs` and plain paths -> a local path.
 fn file_uri_to_path(uri: &str) -> PathBuf {
-    let s = uri.strip_prefix("file://").unwrap_or(uri);
-    // file://localhost/abs -> /abs
+    let Some(s) = uri.strip_prefix("file://") else {
+        return PathBuf::from(uri);
+    };
     let s = s.strip_prefix("localhost").unwrap_or(s);
-    PathBuf::from(s)
+    // file:///C:/abs -> /C:/abs -> C:/abs
+    let s = match s.as_bytes() {
+        [b'/', drive, b':', ..] if cfg!(windows) && drive.is_ascii_alphabetic() => &s[1..],
+        _ => s,
+    };
+    PathBuf::from(ruflow_core::util::percent_decode(s))
+}
+
+/// Absolute `./mlruns`, written the way MLflow stores it in the database: a plain
+/// path on Unix, `file:///C:/...` on Windows (Python MLflow can't open a bare `C:\...`).
+pub fn default_artifact_root() -> std::io::Result<String> {
+    let dir = std::env::current_dir()?.join("mlruns");
+    let dir = dir.to_string_lossy();
+    Ok(if cfg!(windows) {
+        format!("file:///{}", dir.replace('\\', "/"))
+    } else {
+        dir.into_owned()
+    })
 }
 
 #[derive(Debug, Clone, Default)]
@@ -182,9 +200,36 @@ mod tests {
             repo.resolve_root("file:///tmp/a").unwrap(),
             PathBuf::from("/tmp/a")
         );
+        assert_eq!(
+            repo.resolve_root("file:///tmp/my%20runs/100%").unwrap(),
+            PathBuf::from("/tmp/my runs/100%")
+        );
         assert!(repo.resolve("/tmp/a", Some("../etc/passwd")).is_err());
         assert!(repo.resolve("mlflow-artifacts:/../../etc", None).is_err());
         assert!(repo.resolve_root("s3://bucket/x").is_err());
+    }
+
+    #[test]
+    fn default_root_is_absolute_and_resolves_to_a_local_dir() {
+        let root = default_artifact_root().unwrap();
+        let dir = LocalArtifactRepo::default().resolve_root(&root).unwrap();
+        assert!(dir.is_absolute(), "{root} -> {}", dir.display());
+        assert_eq!(dir, std::env::current_dir().unwrap().join("mlruns"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_paths() {
+        let repo = LocalArtifactRepo::default();
+        for uri in ["file:///C:/Users/me/mlruns", "C:/Users/me/mlruns"] {
+            assert_eq!(
+                repo.resolve_root(uri).unwrap(),
+                PathBuf::from(r"C:\Users\me\mlruns")
+            );
+        }
+        for escape in [r"..\x", r"C:\x", r"\x", r"C:x", r"\\server\share\x"] {
+            assert!(repo.resolve("C:/root", Some(escape)).is_err(), "{escape}");
+        }
     }
 
     #[test]

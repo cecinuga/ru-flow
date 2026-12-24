@@ -1,3 +1,6 @@
+// Contains material from MLflow 3.18.2, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+// Changed for ru-flow: see NOTICE at the root of the repository.
+
 //! Word lists for random run names (ported from MLflow utils/name_utils.py, Apache-2.0).
 
 pub const NOUNS: &[&str] = &[

@@ -1,3 +1,5 @@
+-- Material from MLflow, Copyright 2018 Databricks, Inc., licensed under Apache-2.0. See NOTICE.
+--
 -- MLflow 3.18.2 SQLite schema (alembic head f4a9b2c7d1e6), dumped from a database
 -- created by `mlflow` itself. ru-flow creates new databases with exactly this DDL so
 -- files are interchangeable between ru-flow and Python MLflow.
