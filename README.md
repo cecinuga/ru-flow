@@ -85,6 +85,22 @@ sudo apt install ruflow
 Update later with `sudo apt update && sudo apt upgrade`. A new version can appear on the
 releases page before it reaches the apt repository.
 
+### Linux with snap
+
+For 64-bit (amd64) systems with `snapd`, which Ubuntu already has. On others,
+[install snapd](https://snapcraft.io/docs/installing-snapd) first.
+
+```bash
+sudo snap install ruflow
+```
+
+Updates are automatic. The snap runs in a sandbox: it can open files in your home folder,
+except in hidden folders. For files on other drives, also run
+`sudo snap connect ruflow:removable-media`.
+
+If you already installed ru-flow with apt or the `.deb` file, remove that first with
+`sudo apt remove ruflow`, so that you don't have two copies. Your data stays.
+
 ### Ubuntu and Debian with a downloaded file
 
 Download `ruflow_<version>_amd64.deb` from the
@@ -104,8 +120,8 @@ double-click `ruflow.exe`. The files aren't signed yet, so Windows may warn you:
 
 ### After installing
 
-The apt package, the `.deb` file and the Windows installer all give you the `ruflow`
-command used below. On Ubuntu and Debian, ru-flow is also in the applications menu.
+The apt package, the snap, the `.deb` file and the Windows installer all give you the
+`ruflow` command used below. On Linux, ru-flow is also in the applications menu.
 Opened from a menu, the app keeps its data in `mlflow.db` in your home folder.
 
 ### Build from source
