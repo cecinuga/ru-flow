@@ -54,11 +54,27 @@ pub fn run(
         "ruflow",
         options,
         Box::new(move |cc| {
+            #[cfg(windows)]
+            set_taskbar_icon(cc);
             on_open();
             Ok(Box::new(app::App::new(cc, client, served)))
         }),
     )?;
     Ok(())
+}
+
+/// eframe sets the taskbar icon too, but only once the window is active. A window that
+/// opens in the background would have a blank one until then.
+#[cfg(windows)]
+fn set_taskbar_icon(cc: &eframe::CreationContext<'_>) {
+    use winit::platform::windows::{IconExtWindows, WindowExtWindows};
+    // 1 is the number that `winresource` gives the icon inside ruflow.exe.
+    if let (Some(window), Ok(icon)) = (
+        cc.winit_window(),
+        winit::window::Icon::from_resource(1, None),
+    ) {
+        window.set_taskbar_icon(Some(icon));
+    }
 }
 
 pub use eframe::egui;

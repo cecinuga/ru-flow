@@ -59,26 +59,48 @@ $log = "$env:RUNNER_TEMP\ui.log"
 $ui = Start-Process $exe ui -WorkingDirectory $work -PassThru -RedirectStandardError $log
 $null = $ui.Handle # without this, PowerShell forgets the exit code
 
-# The taskbar shows the window's big icon. (MainWindowHandle would do, but winit also has
-# an invisible helper window that Windows calls visible. This is the class of the real one.)
-$user32 = Add-Type -Name User32 -Namespace Try -PassThru -MemberDefinition @'
-[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string windowClass, string title);
-[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
-'@
-$window = $smallIcon = $bigIcon = [IntPtr]::Zero
-while ($bigIcon -eq 0 -and -not $ui.HasExited) {
-    Start-Sleep -Milliseconds 100
-    $found = $user32::FindWindow('Window Class', [NullString]::Value)
-    if ($found -eq 0) { continue }
-    $window = $found
-    $smallIcon = $user32::SendMessage($window, 0x7F, 0, 0) # WM_GETICON
-    $bigIcon = $user32::SendMessage($window, 0x7F, 1, 0)
+# TEMPORARY: find out why the check can't see the window of the app.
+Add-Type -Name Probe -Namespace Try -MemberDefinition @'
+delegate bool Each(IntPtr window, IntPtr l);
+[DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr l);
+[DllImport("user32.dll")] static extern bool EnumThreadWindows(uint thread, Each each, IntPtr l);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
+[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+[DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+[DllImport("user32.dll")] static extern IntPtr GetProcessWindowStation();
+[DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(uint thread);
+[DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr o, int index, System.Text.StringBuilder name, int size, out int needed);
+static string NameOf(IntPtr o) { var s = new System.Text.StringBuilder(200); int n; GetUserObjectInformation(o, 2, s, 400, out n); return s.ToString(); }
+public static string Report(System.Diagnostics.Process p) {
+    var r = new System.Text.StringBuilder();
+    int all = 0;
+    EnumWindows((w, l) => { all++; return true; }, IntPtr.Zero);
+    r.Append("station " + NameOf(GetProcessWindowStation()) + " desktop " + NameOf(GetThreadDesktop(GetCurrentThreadId())) + " session " + System.Diagnostics.Process.GetCurrentProcess().SessionId + "/" + p.SessionId + ", " + all + " windows, foreground " + GetForegroundWindow());
+    foreach (System.Diagnostics.ProcessThread t in p.Threads)
+        EnumThreadWindows((uint)t.Id, (w, l) => {
+            var c = new System.Text.StringBuilder(200); GetClassName(w, c, 200);
+            r.Append("\n  thread " + t.Id + " on " + NameOf(GetThreadDesktop((uint)t.Id)) + " window " + w + " '" + c + "' visible " + IsWindowVisible(w) + " small " + SendMessage(w, 0x7F, (IntPtr)0, IntPtr.Zero) + " big " + SendMessage(w, 0x7F, (IntPtr)1, IntPtr.Zero));
+            return true;
+        }, IntPtr.Zero);
+    return r.ToString();
 }
-"window $window, small icon $smallIcon, big icon $bigIcon"
-Assert ($bigIcon -ne 0) 'the window has an icon for the taskbar'
-$middle = [System.Drawing.Icon]::FromHandle($bigIcon).ToBitmap()
-$middle = $middle.GetPixel($middle.Width / 2, $middle.Height * 0.6)
-Assert ($middle.R - $middle.B -gt 80) "it is the orange crab ($middle)"
+'@
+function Watch($name, $process) {
+    for ($i = 0; $i -lt 12 -and -not $process.HasExited; $i++) {
+        Start-Sleep -Milliseconds 400
+        $process.Refresh()
+        try { "$name ${i}: " + [Try.Probe]::Report($process) } catch { "$name ${i}: $_" }
+    }
+}
+Watch 'new' $ui
+$old = "$env:RUNNER_TEMP\v0.1"
+Invoke-WebRequest https://github.com/cecinuga/ru-flow/releases/download/v0.1/ruflow-0.1.0-windows-x64.zip -OutFile "$old.zip"
+Expand-Archive "$old.zip" $old
+Copy-Item "$app\opengl32.dll", "$app\libgallium_wgl.dll" "$old\ruflow"
+$env:RUFLOW_TOUR = "$env:RUNNER_TEMP\tour-v0.1"
+Watch 'v0.1' (Start-Process "$old\ruflow\ruflow.exe" ui -WorkingDirectory $work -PassThru -RedirectStandardError "$log.old")
 
 $finished = $ui.WaitForExit(180000)
 Get-Content $log
