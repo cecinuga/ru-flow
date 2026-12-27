@@ -31,7 +31,3 @@ pulldown-cmark = { version = "0.13", default-features = false }
 # Same winit that eframe already uses; this only switches on one more feature.
 [target.'cfg(target_os = "linux")'.dependencies]
 winit = { version = "0.30", default-features = false, features = ["wayland-csd-adwaita"] }
-
-# Windows: only to set the taskbar icon, see `set_taskbar_icon` in lib.rs.
-[target.'cfg(windows)'.dependencies]
-winit = { version = "0.30", default-features = false }
