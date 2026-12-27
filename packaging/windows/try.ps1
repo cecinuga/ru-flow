@@ -59,16 +59,22 @@ $log = "$env:RUNNER_TEMP\ui.log"
 $ui = Start-Process $exe ui -WorkingDirectory $work -PassThru -RedirectStandardError $log
 $null = $ui.Handle # without this, PowerShell forgets the exit code
 
-# The taskbar shows the window's big icon.
+# The taskbar shows the window's big icon. (MainWindowHandle would do, but winit also has
+# an invisible helper window that Windows calls visible. This is the class of the real one.)
 $user32 = Add-Type -Name User32 -Namespace Try -PassThru -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string windowClass, string title);
 [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 '@
-$bigIcon = [IntPtr]::Zero
-for ($i = 0; $bigIcon -eq 0 -and $i -lt 100 -and -not $ui.HasExited; $i++) {
+$window = $smallIcon = $bigIcon = [IntPtr]::Zero
+while ($bigIcon -eq 0 -and -not $ui.HasExited) {
     Start-Sleep -Milliseconds 100
-    $ui.Refresh()
-    if ($ui.MainWindowHandle -ne 0) { $bigIcon = $user32::SendMessage($ui.MainWindowHandle, 0x7F, 1, 0) } # WM_GETICON, ICON_BIG
+    $found = $user32::FindWindow('Window Class', [NullString]::Value)
+    if ($found -eq 0) { continue }
+    $window = $found
+    $smallIcon = $user32::SendMessage($window, 0x7F, 0, 0) # WM_GETICON
+    $bigIcon = $user32::SendMessage($window, 0x7F, 1, 0)
 }
+"window $window, small icon $smallIcon, big icon $bigIcon"
 Assert ($bigIcon -ne 0) 'the window has an icon for the taskbar'
 $middle = [System.Drawing.Icon]::FromHandle($bigIcon).ToBitmap()
 $middle = $middle.GetPixel($middle.Width / 2, $middle.Height * 0.6)
