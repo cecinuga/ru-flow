@@ -21,6 +21,13 @@ foreach ($file in 'LICENSE.txt', 'NOTICE.txt', 'THIRD-PARTY-LICENSES.txt') {
 }
 & $exe --version
 
+# The Start menu, the desktop and Explorer show the icon that is inside the .exe.
+Add-Type -AssemblyName System.Drawing
+$icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap()
+$logo = [System.Drawing.Icon]::new("$PWD\assets\logo\ru-flow.ico", 32, 32).ToBitmap()
+$wrong = 8..24 | Where-Object { $icon.GetPixel($_, $_) -ne $logo.GetPixel($_, $_) }
+Assert (-not $wrong) 'its icon is the logo'
+
 $work = New-Item -ItemType Directory "$env:RUNNER_TEMP\my runs" -Force # a space, as in many Windows paths
 $server = Start-Process $exe 'server --port 5111 --no-serve-artifacts' -WorkingDirectory $work -PassThru -NoNewWindow
 $api = 'http://127.0.0.1:5111/api/2.0/mlflow'
@@ -46,11 +53,30 @@ Assert ($hash -eq '13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f
 
 $env:GALLIUM_DRIVER = 'llvmpipe' # the CPU renderer; Mesa would try Direct3D 12 first
 
+# Compiled before the app starts: it takes seconds, and the tour is over in about four.
+$user32 = Add-Type -Name User32 -Namespace Try -PassThru -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string windowClass, string title);
+[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+'@
+
 # RUFLOW_TOUR makes the app visit every page, save a screenshot of each, and quit.
 $env:RUFLOW_TOUR = "$PWD\screenshots"
 $log = "$env:RUNNER_TEMP\ui.log"
 $ui = Start-Process $exe ui -WorkingDirectory $work -PassThru -RedirectStandardError $log
 $null = $ui.Handle # without this, PowerShell forgets the exit code
+
+# The taskbar shows the window's big icon.
+$bigIcon = [IntPtr]::Zero
+while ($bigIcon -eq 0 -and -not $ui.HasExited) {
+    Start-Sleep -Milliseconds 100
+    $window = $user32::FindWindow('Window Class', [NullString]::Value) # winit's name for it
+    if ($window -ne 0) { $bigIcon = $user32::SendMessage($window, 0x7F, 1, 0) } # WM_GETICON, ICON_BIG
+}
+Assert ($bigIcon -ne 0) 'the window has an icon for the taskbar'
+$middle = [System.Drawing.Icon]::FromHandle($bigIcon).ToBitmap()
+$middle = $middle.GetPixel($middle.Width / 2, $middle.Height * 0.6)
+Assert ($middle.R - $middle.B -gt 80) "it is the orange crab ($middle)"
+
 $finished = $ui.WaitForExit(180000)
 Get-Content $log
 if (-not $finished) { Stop-Process $ui; throw 'failed: the app did not finish its tour' }
