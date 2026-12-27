@@ -26,4 +26,6 @@ ls -l tour
 test "$(ls tour | wc -l)" -ge 5
 
 echo "--- what the applications menu shows"
-cat /var/lib/snapd/desktop/applications/ruflow_ruflow.desktop
+entry=/var/lib/snapd/desktop/applications/ruflow_ruflow.desktop
+cat "$entry"
+test -s "$(sed -n 's/^Icon=//p' "$entry")"

@@ -132,6 +132,10 @@ With Rust 1.95+:
 cargo build --release            # produces target/release/ruflow
 ```
 
+You can run it from there without installing it. On Linux, the app then adds a hidden
+`ruflow-portable.desktop` file to `~/.local/share/applications`, because desktops take the
+icon of a window from such a file.
+
 Linux needs the usual windowing libs for the UI (`libxkbcommon-x11-0`,
 `libgl1`, `libwayland-client0`). Build without the UI with
 `cargo build --release -p ruflow --no-default-features`.

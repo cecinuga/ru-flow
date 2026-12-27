@@ -21,6 +21,13 @@ foreach ($file in 'LICENSE.txt', 'NOTICE.txt', 'THIRD-PARTY-LICENSES.txt') {
 }
 & $exe --version
 
+# The Start menu, the desktop and Explorer show the icon that is inside the .exe.
+Add-Type -AssemblyName System.Drawing
+$icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap()
+$logo = [System.Drawing.Icon]::new("$PWD\assets\logo\ru-flow.ico", 32, 32).ToBitmap()
+$wrong = 8..24 | Where-Object { $icon.GetPixel($_, $_) -ne $logo.GetPixel($_, $_) }
+Assert (-not $wrong) 'its icon is the logo'
+
 $work = New-Item -ItemType Directory "$env:RUNNER_TEMP\my runs" -Force # a space, as in many Windows paths
 $server = Start-Process $exe 'server --port 5111 --no-serve-artifacts' -WorkingDirectory $work -PassThru -NoNewWindow
 $api = 'http://127.0.0.1:5111/api/2.0/mlflow'
@@ -51,6 +58,22 @@ $env:RUFLOW_TOUR = "$PWD\screenshots"
 $log = "$env:RUNNER_TEMP\ui.log"
 $ui = Start-Process $exe ui -WorkingDirectory $work -PassThru -RedirectStandardError $log
 $null = $ui.Handle # without this, PowerShell forgets the exit code
+
+# The taskbar shows the window's big icon.
+$user32 = Add-Type -Name User32 -Namespace Try -PassThru -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+'@
+$bigIcon = [IntPtr]::Zero
+for ($i = 0; $bigIcon -eq 0 -and $i -lt 100 -and -not $ui.HasExited; $i++) {
+    Start-Sleep -Milliseconds 100
+    $ui.Refresh()
+    if ($ui.MainWindowHandle -ne 0) { $bigIcon = $user32::SendMessage($ui.MainWindowHandle, 0x7F, 1, 0) } # WM_GETICON, ICON_BIG
+}
+Assert ($bigIcon -ne 0) 'the window has an icon for the taskbar'
+$middle = [System.Drawing.Icon]::FromHandle($bigIcon).ToBitmap()
+$middle = $middle.GetPixel($middle.Width / 2, $middle.Height * 0.6)
+Assert ($middle.R - $middle.B -gt 80) "it is the orange crab ($middle)"
+
 $finished = $ui.WaitForExit(180000)
 Get-Content $log
 if (-not $finished) { Stop-Process $ui; throw 'failed: the app did not finish its tour' }

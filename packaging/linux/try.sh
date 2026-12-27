@@ -16,6 +16,8 @@ ruflow --version
 # Only for this test. None of these may be something that the app itself needs.
 apt-get install -y --no-install-recommends curl desktop-file-utils libgl1-mesa-dri xauth xvfb
 desktop-file-validate /usr/share/applications/ruflow.desktop
+icon=$(sed -n 's/^Icon=//p' /usr/share/applications/ruflow.desktop)
+test -s "/usr/share/icons/hicolor/48x48/apps/$icon.png"
 # Container images tell dpkg to leave documentation out, so look inside the package.
 for file in copyright NOTICE THIRD-PARTY-LICENSES.txt; do
     dpkg-deb --contents "$deb" | grep "/usr/share/doc/ruflow/$file\$"
@@ -36,3 +38,5 @@ ruflow runs list --experiment-id 1 | grep first
 RUFLOW_TOUR="$PWD/tour" timeout 180 xvfb-run -a -s "-screen 0 1600x1000x24" ruflow ui
 ls -l tour
 test "$(ls tour | wc -l)" -ge 5
+# The app writes this entry only when no package is installed.
+test ! -e ~/.local/share/applications/ruflow-portable.desktop
