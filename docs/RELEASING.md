@@ -43,7 +43,7 @@ it may only read. Only one job in the whole setup can write to the repository: `
 
 | File | Runs on | Does |
 |---|---|---|
-| `.github/workflows/ci.yml` | every pull request, every push to `main` | formatting, lints and tests, on Linux and Windows |
+| `.github/workflows/ci.yml` | every pull request, every push to `main` | formatting, lints and tests, on Linux, Windows and macOS |
 | `.github/workflows/release.yml` | every `v*` tag | CI again, builds the packages, tries them, publishes |
 | the same, without publishing | pull requests that touch the packaging | finds a broken package before the tag |
 
@@ -52,7 +52,8 @@ A release is a chain, and each link has to hold before the next one starts:
 ```text
 version ─┬─▶ linux ─┬─▶ try-linux (Ubuntu 22.04, 24.04, 26.04, Debian 12, 13) ─┐
 licenses ┤          └─▶ snap (builds it and tries it) ─────────────────────────┤
-         └─▶ windows ─▶ try-windows ───────────────────────────────────────────┼─▶ publish ─▶ snap-store
+         ├─▶ windows ─▶ try-windows ───────────────────────────────────────────┤
+         └─▶ macos ─▶ try-macos (15, 15 on Intel, 26) ─────────────────────────┼─▶ publish ─▶ snap-store
 ci ────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -96,6 +97,27 @@ runtime inside the program. Without it, a PC without the "Visual C++ Redistribut
 a console or a GUI program. `ruflow` is both. It's marked as console, so that `ruflow server`
 prints to the terminal, and it closes its own console window when it opens the app from the
 Start menu (`crates/ruflow-cli/src/console.rs`).
+
+**One Mac app for two processors.** Macs have either Apple silicon (`arm64`) or an Intel
+processor (`x86_64`), and many people don't know which one is theirs. So the pipeline builds the
+program twice, and `lipo` glues both into one *universal binary*. macOS runs the half that fits.
+The price is a file of twice the size. To see it: `lipo -archs ru-flow.app/Contents/MacOS/ruflow`.
+
+A Mac program also carries the oldest macOS it may start on. The compiler takes it from
+`MACOSX_DEPLOYMENT_TARGET`, and Finder reads it in `Info.plist`, so both say 11.0. That is what
+the app is *built* for. It's only *tested* on macOS 15 and 26, in `try-macos`.
+
+**An app is a folder.** `ru-flow.app` holds the program, its icon, the licenses and
+`Info.plist`, which tells macOS the name and the version. Finder starts the program without
+arguments and in the folder `/`. ru-flow recognizes that, opens the desktop app, and keeps the
+data in the home folder (`from_finder` in `crates/ruflow-cli/src/main.rs`).
+
+**A signature that names nobody.** A Mac signature answers two questions: "is this program still
+as it was built?" and "who made it?". Apple silicon refuses to start a program without an answer
+to the first one. So `package.sh` adds an *ad-hoc* signature, which has checksums but no name.
+It comes last, because any change to the app afterwards breaks it. The second answer needs a
+certificate from Apple, which costs money every year. Without it, macOS blocks the app until the
+user allows it once in the settings. The README says how.
 
 **Unsigned, for now.** Windows warns about programs without a code-signing certificate, which
 costs money or an application to a program for open source. `SHA256SUMS` proves that a

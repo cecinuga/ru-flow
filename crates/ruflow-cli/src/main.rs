@@ -354,18 +354,36 @@ fn experiments_csv(c: &MlflowClient, exp: &str) -> ruflow_core::Result<String> {
     Ok(out)
 }
 
-fn args() -> Vec<std::ffi::OsString> {
+/// True if the app in a bundle was started with `/` as working folder, like Finder does.
+#[cfg(all(target_os = "macos", feature = "ui"))]
+fn from_finder() -> bool {
+    // …/ru-flow.app/Contents/MacOS/ruflow
+    let exe = std::env::current_exe().unwrap_or_default();
+    let dir = exe.parent().unwrap_or(&exe);
+    let app = dir.ancestors().nth(2).and_then(|app| app.extension());
+    dir.ends_with("Contents/MacOS")
+        && app.is_some_and(|extension| extension == "app")
+        && std::env::current_dir().is_ok_and(|dir| dir == std::path::Path::new("/"))
+}
+
+fn args() -> std::io::Result<Vec<std::ffi::OsString>> {
     let args: Vec<_> = std::env::args_os().collect();
     // Double-clicked in Explorer: there was no way to give a command, so open the app.
     #[cfg(all(windows, feature = "ui"))]
     if args.len() == 1 && console::is_ours() {
-        return vec![args[0].clone(), "ui".into()];
+        return Ok(vec![args[0].clone(), "ui".into()]);
     }
-    args
+    // The same in Finder. Only root can write to `/`, so the data goes to the home folder.
+    #[cfg(all(target_os = "macos", feature = "ui"))]
+    if args.len() == 1 && from_finder() {
+        std::env::set_current_dir(std::env::home_dir().unwrap_or_default())?;
+        return Ok(vec![args[0].clone(), "ui".into()]);
+    }
+    Ok(args)
 }
 
 fn real_main() -> Result<(), Box<dyn std::error::Error>> {
-    let cli = Cli::parse_from(args());
+    let cli = Cli::parse_from(args()?);
     match cli.cmd {
         Cmd::Server(a) => {
             let cfg = ruflow_server::ServerConfig {
