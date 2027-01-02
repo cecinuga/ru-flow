@@ -11,7 +11,7 @@ compatible with and where the material listed below comes from.
 
 MLflow
 ------
-This product includes material from MLflow 3.18.2
+This product includes material from MLflow 3.18.2 and 3.19.0
 (https://github.com/mlflow/mlflow), Copyright 2018 Databricks, Inc., licensed
 under the Apache License, Version 2.0. MLflow ships no NOTICE file of its own.
 
@@ -19,6 +19,9 @@ Material taken from MLflow, and what was changed:
 
 * crates/ruflow-store/src/sql/schema_mlflow_3_18_2.sql
   The SQLite schema, dumped from a database created by MLflow. Comments added.
+* crates/ruflow-store/src/sql/changes_mlflow_3_19_0.sql
+  What MLflow 3.19.0 changed in that schema, taken from a database created by
+  MLflow 3.19.0. Comments added.
 * crates/ruflow-core/src/names.rs
   The word lists for random run names, converted from Python to Rust.
 * crates/ruflow-core/src/validation.rs

@@ -133,6 +133,11 @@ impl MlflowClient {
         self.rest.is_some()
     }
 
+    /// The local database, or `None` if this is a server.
+    pub fn sqlite(&self) -> Option<&Arc<SqliteStore>> {
+        self.store.as_ref()
+    }
+
     /// What the user of a local database should know. Empty for a server.
     pub fn notices(&self) -> &[Notice] {
         self.store.as_deref().map_or(&[], SqliteStore::notices)
@@ -235,12 +240,16 @@ impl MlflowClient {
     }
 
     /// Upload a local file or directory (recursively) under `artifact_path`.
+    /// Artifacts belong to a run, so a read-only database refuses them too.
     pub fn log_artifacts_at(
         &self,
         root_uri: &str,
         local: &Path,
         artifact_path: Option<&str>,
     ) -> Result<()> {
+        if let Some(store) = &self.store {
+            store.check_writable()?;
+        }
         let base = artifact_path.unwrap_or("").trim_matches('/').to_string();
         if local.is_dir() {
             let mut stack = vec![(local.to_path_buf(), base)];

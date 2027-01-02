@@ -335,6 +335,23 @@ pub fn error_row(ui: &mut Ui, err: &str) {
     ui.label(RichText::new(format!("⚠ {err}")).color(p.danger));
 }
 
+/// A full-width warning that stays for as long as its cause does.
+pub fn warning_banner(ui: &mut Ui, text: &str) {
+    let p = pal(ui);
+    Frame::new()
+        .fill(p.warning_bg)
+        .stroke(Stroke::new(1.0, p.warning))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_top(|ui| {
+                ui.label(RichText::new("⚠").color(p.warning));
+                ui.add(egui::Label::new(text).wrap());
+            });
+        });
+}
+
 /// Pretty-print JSON-looking text; otherwise return it unchanged.
 pub fn pretty_json(s: &str) -> String {
     match serde_json::from_str::<serde_json::Value>(s) {
