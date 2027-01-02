@@ -20,7 +20,7 @@ pub use error::{ErrorCode, MlflowError, Result};
 pub use store::*;
 
 /// MLflow version whose API and schema ru-flow reproduces.
-pub const MLFLOW_COMPAT_VERSION: &str = "3.18.2";
+pub const MLFLOW_COMPAT_VERSION: &str = "3.19.0";
 /// ru-flow's own version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

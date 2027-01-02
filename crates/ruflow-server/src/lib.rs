@@ -528,13 +528,24 @@ impl ServerConfig {
     }
 }
 
-/// Build the shared state for a config (opens/creates the database).
+/// Build the shared state for a config (opens/creates the database). A read-only database is
+/// an error: clients would find out only when their first run fails.
 pub fn build_state(cfg: &ServerConfig) -> Result<Arc<AppState>> {
     let store = Arc::new(SqliteStore::open_with(
         &cfg.backend_store_uri,
         &cfg.resolved_artifact_root(),
         cfg.store.clone(),
     )?);
+    if store.is_read_only() {
+        let why: Vec<_> = store.notices().iter().map(|n| n.message.as_str()).collect();
+        return Err(MlflowError::new(
+            ErrorCode::PermissionDenied,
+            format!(
+                "The server needs a database that it can write to. {}",
+                why.join(" ")
+            ),
+        ));
+    }
     let dest = if cfg.serve_artifacts {
         let d = std::path::absolute(&cfg.artifacts_destination)
             .unwrap_or(cfg.artifacts_destination.clone());

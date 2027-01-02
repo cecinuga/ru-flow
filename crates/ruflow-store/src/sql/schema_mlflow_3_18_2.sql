@@ -2,7 +2,8 @@
 --
 -- MLflow 3.18.2 SQLite schema (alembic head f4a9b2c7d1e6), dumped from a database
 -- created by `mlflow` itself. ru-flow creates new databases with exactly this DDL so
--- files are interchangeable between ru-flow and Python MLflow.
+-- files are interchangeable between ru-flow and Python MLflow. For the schema of 3.19.0,
+-- changes_mlflow_3_19_0.sql runs after it.
 
 CREATE TABLE alembic_version (
 	version_num VARCHAR(32) NOT NULL, 

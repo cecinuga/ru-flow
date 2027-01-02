@@ -14,6 +14,14 @@ The release workflow publishes the section of a version as its release notes.
 The Windows files aren't signed yet, so Windows may show "Windows protected your PC".
 Choose *More info*, then *Run anyway*. `SHA256SUMS` lets you check what you downloaded.
 
+### New
+
+- Works with the databases of MLflow 3.19.0 as well as 3.18.2, and never converts them. New
+  databases get the schema of 3.19.0. MLflow 3.18.2 can't open those, so if you also use it on
+  the same file, create the database with `--mlflow-schema 3.18.2`.
+- A database of any other MLflow version opens read-only, and the app says what to do.
+  `ruflow server` doesn't start with one.
+
 ### Fixed
 
 - The Python code that the app offers to copy now has the full path of the database, so it
