@@ -30,7 +30,7 @@ use futures_util::StreamExt;
 use ruflow_core::error::{ErrorCode, MlflowError, Result};
 use ruflow_core::store::{RegistryStore, TrackingStore};
 use ruflow_store::artifacts::{list_dir, safe_rel_path};
-use ruflow_store::{LocalArtifactRepo, SqliteStore};
+use ruflow_store::{LocalArtifactRepo, SqliteStore, StoreOptions};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -499,6 +499,7 @@ pub struct ServerConfig {
     pub serve_artifacts: bool,
     pub artifacts_destination: PathBuf,
     pub workers: usize,
+    pub store: StoreOptions,
 }
 
 impl Default for ServerConfig {
@@ -511,6 +512,7 @@ impl Default for ServerConfig {
             serve_artifacts: true,
             artifacts_destination: PathBuf::from("./mlartifacts"),
             workers: 2,
+            store: StoreOptions::default(),
         }
     }
 }
@@ -528,9 +530,10 @@ impl ServerConfig {
 
 /// Build the shared state for a config (opens/creates the database).
 pub fn build_state(cfg: &ServerConfig) -> Result<Arc<AppState>> {
-    let store = Arc::new(SqliteStore::open(
+    let store = Arc::new(SqliteStore::open_with(
         &cfg.backend_store_uri,
         &cfg.resolved_artifact_root(),
+        cfg.store.clone(),
     )?);
     let dest = if cfg.serve_artifacts {
         let d = std::path::absolute(&cfg.artifacts_destination)

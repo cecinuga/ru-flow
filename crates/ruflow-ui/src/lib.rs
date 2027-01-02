@@ -14,6 +14,7 @@ mod desktop_entry;
 mod markdown;
 mod pages;
 mod prefs;
+pub mod snippets;
 mod theme;
 mod tour;
 mod widgets;

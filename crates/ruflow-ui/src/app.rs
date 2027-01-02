@@ -718,11 +718,7 @@ impl App {
             .served
             .map(|a| format!("http://{a}"))
             .unwrap_or_else(|| self.client.tracking_uri.clone());
-        w::code_block(
-            ui,
-            &format!("import mlflow\nmlflow.set_tracking_uri(\"{uri}\")"),
-            80.0,
-        );
+        w::code_block(ui, &crate::snippets::connect(&uri), 80.0);
         ui.add_space(12.0);
         w::section(ui, "About");
         w::about_row(ui, "ru-flow", |ui| {

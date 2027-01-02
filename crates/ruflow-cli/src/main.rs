@@ -346,6 +346,7 @@ fn real_main() -> Result<(), Box<dyn std::error::Error>> {
                 serve_artifacts: !a.no_serve_artifacts,
                 artifacts_destination: a.artifacts_destination,
                 workers: a.workers,
+                store: Default::default(),
             };
             ruflow_server::run(cfg)?;
         }

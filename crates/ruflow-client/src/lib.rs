@@ -12,6 +12,7 @@ pub mod rest;
 
 pub use artifacts::ClientArtifactRepo;
 pub use rest::RestStore;
+pub use ruflow_store::{DriveKind, MlflowSchema, Notice, NoticeKind, StoreOptions};
 
 use ruflow_core::entities::*;
 use ruflow_core::error::{MlflowError, Result};
@@ -32,11 +33,18 @@ pub struct MlflowClient {
     pub tracking_uri: String,
     /// Present for remote backends (gives access to raw endpoints such as `/get-artifact`).
     pub rest: Option<RestStore>,
+    /// The local database, if this isn't a server.
+    store: Option<Arc<SqliteStore>>,
 }
 
 impl MlflowClient {
     /// Resolve the URI like MLflow: explicit arg, then `MLFLOW_TRACKING_URI`, then `sqlite:///mlflow.db`.
     pub fn new(tracking_uri: Option<&str>) -> Result<Self> {
+        Self::new_with(tracking_uri, StoreOptions::default())
+    }
+
+    /// [`new`](Self::new) with settings for a local database. A server ignores them.
+    pub fn new_with(tracking_uri: Option<&str>, options: StoreOptions) -> Result<Self> {
         let uri = tracking_uri
             .map(String::from)
             .or_else(|| std::env::var("MLFLOW_TRACKING_URI").ok())
@@ -45,7 +53,7 @@ impl MlflowClient {
             Ok(Self::remote(&uri))
         } else if uri.starts_with("sqlite:") {
             let root = std::env::var("MLFLOW_DEFAULT_ARTIFACT_ROOT").ok();
-            Self::local(&uri, root.as_deref())
+            Self::local_with(&uri, root.as_deref(), options)
         } else {
             Err(MlflowError::invalid(format!(
                 "Unsupported tracking URI '{uri}'. ru-flow supports http(s):// servers and sqlite:/// databases."
@@ -61,17 +69,27 @@ impl MlflowClient {
             artifacts: Arc::new(ClientArtifactRepo::new(Some(rest.clone()), None)),
             tracking_uri: url.to_string(),
             rest: Some(rest),
+            store: None,
         }
     }
 
     /// Open (and create/initialise if needed) a local MLflow SQLite database.
     /// Artifacts default to `./mlruns` (absolute), as in MLflow.
     pub fn local(sqlite_uri: &str, default_artifact_root: Option<&str>) -> Result<Self> {
+        Self::local_with(sqlite_uri, default_artifact_root, StoreOptions::default())
+    }
+
+    /// [`local`](Self::local) with settings.
+    pub fn local_with(
+        sqlite_uri: &str,
+        default_artifact_root: Option<&str>,
+        options: StoreOptions,
+    ) -> Result<Self> {
         let root = match default_artifact_root {
             Some(r) => r.to_string(),
             None => ruflow_store::default_artifact_root()?,
         };
-        let store = Arc::new(SqliteStore::open(sqlite_uri, &root)?);
+        let store = Arc::new(SqliteStore::open_with(sqlite_uri, &root, options)?);
         Ok(Self::from_sqlite(store, sqlite_uri))
     }
 
@@ -83,15 +101,26 @@ impl MlflowClient {
             .and_then(|p| std::path::absolute(p).ok());
         MlflowClient {
             tracking: store.clone(),
-            registry: store,
+            registry: store.clone(),
             artifacts: Arc::new(ClientArtifactRepo::new(None, proxied)),
             tracking_uri: uri.to_string(),
             rest: None,
+            store: Some(store),
         }
     }
 
     pub fn is_remote(&self) -> bool {
         self.rest.is_some()
+    }
+
+    /// What the user of a local database should know. Empty for a server.
+    pub fn notices(&self) -> &[Notice] {
+        self.store.as_deref().map_or(&[], SqliteStore::notices)
+    }
+
+    /// The schema of a local database, or `None` if it is unknown or this is a server.
+    pub fn database_schema(&self) -> Option<MlflowSchema> {
+        self.store.as_deref().and_then(SqliteStore::schema)
     }
 
     // ---------------- experiments ----------------
