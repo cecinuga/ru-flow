@@ -22,6 +22,8 @@ Material taken from MLflow, and what was changed:
 * crates/ruflow-store/src/sql/changes_mlflow_3_19_0.sql
   What MLflow 3.19.0 changed in that schema, taken from a database created by
   MLflow 3.19.0. Comments added.
+* crates/ruflow-store/tests/fixtures/mlflow_schemas.txt
+  The tables, columns, indexes and foreign keys of both versions, for the tests.
 * crates/ruflow-core/src/names.rs
   The word lists for random run names, converted from Python to Rust.
 * crates/ruflow-core/src/validation.rs
