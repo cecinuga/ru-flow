@@ -146,6 +146,36 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  macos:
+    name: Build for macOS
+    needs: [version, licenses]
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      # The oldest macOS that the programs start on. Keep it equal to packaging/macos/Info.plist.
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
+          rustup default "$RUST"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: licenses
+          path: target
+      - run: cargo build --release --locked -p ruflow --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - name: Make the app and the disk image
+        run: packaging/macos/package.sh "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-macos
+          path: dist/
+          if-no-files-found: error
+
   try-linux:
     name: Try it on ${{ matrix.system }}
     needs: linux
@@ -211,10 +241,34 @@ jobs:
           name: screenshots-windows
           path: screenshots/
 
+  try-macos:
+    name: Try it on ${{ matrix.system }}
+    needs: macos
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-15, macos-15-intel, macos-26] # the plain names are Apple Silicon
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-macos
+          path: dist
+      - run: packaging/macos/try.sh dist/*.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots-macos-${{ matrix.system }}
+          path: screenshots/
+
   publish:
     name: Publish
     if: github.event_name == 'push' # only tags get here, see `on:`
-    needs: [version, ci, try-linux, try-windows, snap]
+    needs: [version, ci, try-linux, try-windows, try-macos, snap]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

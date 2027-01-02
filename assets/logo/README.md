@@ -9,7 +9,7 @@ for observing (monitoring), and the crab is a nod to the Rust community.
 | `ru-flow-logo-light.svg` / `ru-flow-logo-dark.svg` | Logo with the name, on light / dark backgrounds |
 | `ru-flow-icon.svg` | App icon, from 48 px up |
 | `ru-flow-icon-small.svg` | Simplified icon for 24 to 40 px: a bigger crab without nodes and stars |
-| `png/icon-*.png` | Linux icons; the 16 px one is drawn pixel by pixel |
+| `png/icon-*.png` | Linux and Mac icons; the 16 px one is drawn pixel by pixel |
 | `ru-flow.ico` | Windows icon (16, 24, 32, 48, 64, 256 px) |
 
 The app uses its own copies in `crates/ruflow-ui/src/images/`: the sidebar logo (the

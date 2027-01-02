@@ -9,13 +9,17 @@ The release workflow publishes the section of a version as its release notes.
 | System | File |
 |---|---|
 | Windows 10, 11 (64-bit) | `ruflow-0.2.0-windows-x64-setup.exe`, or the `.zip` to run it without installing |
+| macOS 11 or newer, Apple silicon and Intel | `ruflow-0.2.0-macos.dmg` |
 | Ubuntu 22.04 or newer, Debian 12 or newer (64-bit) | `ruflow_0.2.0_amd64.deb`, then `sudo apt install ./ruflow_0.2.0_amd64.deb` |
 
 The Windows files aren't signed yet, so Windows may show "Windows protected your PC".
-Choose *More info*, then *Run anyway*. `SHA256SUMS` lets you check what you downloaded.
+Choose *More info*, then *Run anyway*. The Mac app isn't signed by an Apple developer either:
+the [README](https://github.com/cecinuga/ru-flow#macos-11-and-newer) says how to open it the
+first time. `SHA256SUMS` lets you check what you downloaded.
 
 ### New
 
+- ru-flow for the Mac.
 - Works with the databases of MLflow 3.19.0 as well as 3.18.2, and never converts them. New
   databases get the schema of 3.19.0. MLflow 3.18.2 can't open those, so if you also use it on
   the same file, create the database with `--mlflow-schema 3.18.2`.

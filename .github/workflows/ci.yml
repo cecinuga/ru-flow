@@ -30,6 +30,7 @@ jobs:
         include:
           - { name: Linux, os: ubuntu-24.04 }
           - { name: Windows, os: windows-2025 }
+          - { name: macOS, os: macos-15 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -9,8 +9,9 @@
 learning.** It records the parameters, metrics, files and models that your training
 runs produce, and lets you inspect and compare them in a native desktop app. It is
 written in Rust and runs on your own machine or server. The tracking server, the
-desktop app and the command line come as one program of under 20 MB, and ru-flow
-itself needs no Python, browser or Node.
+desktop app and the command line come as one program of under 20 MB (twice that on a Mac,
+where the file works on both types of processor), and ru-flow itself needs no Python,
+browser or Node.
 
 * **Record** every run from your training code, with the standard `mlflow` Python
   client or the Rust client.
@@ -119,11 +120,34 @@ ru-flow from the Start menu. The `.zip` works without installing: unpack it and
 double-click `ruflow.exe`. The files aren't signed yet, so Windows may warn you: choose
 *More info*, then *Run anyway*.
 
+### macOS 11 and newer
+
+Download `ruflow-<version>-macos.dmg` from the
+[latest release](https://github.com/cecinuga/ru-flow/releases/latest), open it, and drag
+ru-flow to the Applications folder. The same file works on Macs with Apple silicon and with
+Intel processors. It is built for macOS 11 and newer, and tested on macOS 15 and 26.
+
+The app isn't signed by an Apple developer, so macOS blocks it the first time:
+
+1. Open ru-flow once, and close the warning.
+2. Open *System Settings*, then *Privacy & Security*, and scroll down to *Security*.
+3. Click *Open Anyway*, and confirm with your password.
+   [Apple shows that button](https://support.apple.com/guide/mac-help/mh40616/mac) for about
+   an hour. If it's gone, open ru-flow again.
+
+To also get the `ruflow` command in the terminal, link to the program inside the app:
+
+```bash
+sudo mkdir -p /usr/local/bin
+sudo ln -sf /Applications/ru-flow.app/Contents/MacOS/ruflow /usr/local/bin/ruflow
+```
+
 ### After installing
 
 The apt package, the snap, the `.deb` file and the Windows installer all give you the
-`ruflow` command used below. On Linux, ru-flow is also in the applications menu.
-Opened from a menu, the app keeps its data in `mlflow.db` in your home folder.
+`ruflow` command used below. On a Mac, it's there after the last step above. On Linux,
+ru-flow is also in the applications menu. Opened from a menu, or from Finder or the Dock on a
+Mac, the app keeps its data in `mlflow.db` in your home folder.
 
 ### Build from source
 
@@ -276,7 +300,7 @@ schema from the `MLmodel` signature), prompts; GenAI/Model-training sidebar mode
 dark (default) and light theme (`RUFLOW_THEME=light` starts in light mode).
 UI preferences (charts per row, drag-and-drop chart layout per experiment) are
 saved in `ui.json` under the user config directory (`~/.config/ruflow` on
-Linux; `RUFLOW_CONFIG_DIR` overrides it).
+Linux, `~/Library/Application Support/ruflow` on a Mac; `RUFLOW_CONFIG_DIR` overrides it).
 
 **Deliberate improvements:** `search_model_versions` and registered-model
 `latest_versions` return their aliases (MLflow leaves that list empty there);
@@ -313,7 +337,7 @@ crates/
 docs/
   ARCHITECTURE.md   how MLflow works, how ru-flow maps onto it, and why it is lighter
   RELEASING.md      how releases are built, tested and published
-packaging/          the .deb, the Windows installer, and the scripts that try them out
+packaging/          the .deb, the Windows installer, the Mac app, and the scripts that try them out
 ```
 
 `cargo test --workspace` runs the unit and integration tests. The compatibility
