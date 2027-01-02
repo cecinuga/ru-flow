@@ -298,9 +298,7 @@ pub fn new_run_snippet(app: &App, exp: &str) -> String {
         .served
         .map(|a| format!("http://{a}"))
         .unwrap_or_else(|| app.client.tracking_uri.clone());
-    format!(
-        "# Python (unchanged MLflow client)\nimport mlflow\nmlflow.set_tracking_uri(\"{uri}\")\nmlflow.set_experiment(experiment_id=\"{exp}\")\n\nwith mlflow.start_run():\n    mlflow.log_param(\"lr\", 0.01)\n    mlflow.log_metric(\"loss\", 0.42, step=1)\n\n// Rust (ruflow-client)\nlet c = ruflow_client::MlflowClient::new(Some(\"{uri}\"))?;\nlet run = c.start_run(\"{exp}\", None)?;\nrun.log_param(\"lr\", 0.01)?;\nrun.log_metric(\"loss\", 0.42, Some(1))?;"
-    )
+    crate::snippets::new_run(&uri, exp)
 }
 
 pub fn ui(app: &mut App, ui: &mut Ui, exp: &str) {

@@ -18,6 +18,7 @@ mod search_sql;
 mod traces;
 mod tracking;
 
+use crate::options::{MlflowSchema, Notice, StoreOptions};
 use ruflow_core::error::{MlflowError, Result};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::ops::{Deref, DerefMut};
@@ -125,6 +126,7 @@ pub struct SqliteStore {
     pool: Pool,
     pub(crate) default_artifact_root: String,
     pub(crate) workspace: String,
+    notices: Vec<Notice>,
 }
 
 /// Parse `sqlite:///relative.db`, `sqlite:////abs.db` or a plain path.
@@ -151,7 +153,17 @@ pub fn sqlite_path_from_uri(uri: &str) -> Result<PathBuf> {
 impl SqliteStore {
     /// Open (and create/initialize if needed) a store from a `sqlite:///` URI or a path.
     pub fn open(uri: &str, default_artifact_root: &str) -> Result<Self> {
-        let path = sqlite_path_from_uri(uri)?;
+        Self::open_with(uri, default_artifact_root, StoreOptions::default())
+    }
+
+    /// [`open`](Self::open) with settings.
+    pub fn open_with(
+        uri: &str,
+        default_artifact_root: &str,
+        _options: StoreOptions,
+    ) -> Result<Self> {
+        // Absolute, so the store keeps using this file if the working folder changes later.
+        let path = std::path::absolute(sqlite_path_from_uri(uri)?)?;
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
                 std::fs::create_dir_all(parent)?;
@@ -165,6 +177,7 @@ impl SqliteStore {
             },
             default_artifact_root: default_artifact_root.trim_end_matches('/').to_string(),
             workspace: DEFAULT_WORKSPACE.to_string(),
+            notices: Vec::new(),
         };
         store.init_schema()?;
         Ok(store)
@@ -172,6 +185,21 @@ impl SqliteStore {
 
     pub fn path(&self) -> &Path {
         &self.pool.path
+    }
+
+    /// What the user of this database should know, such as why it is read-only.
+    pub fn notices(&self) -> &[Notice] {
+        &self.notices
+    }
+
+    /// The schema of the open database, or `None` if ru-flow doesn't know it.
+    pub fn schema(&self) -> Option<MlflowSchema> {
+        None // not read yet, see issue #28
+    }
+
+    /// True if every write is refused, because the schema is unknown.
+    pub fn is_read_only(&self) -> bool {
+        false
     }
 
     pub fn default_artifact_root(&self) -> &str {
