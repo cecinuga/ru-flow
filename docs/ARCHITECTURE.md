@@ -160,7 +160,8 @@ store, I don't care which". The payoff is big:
 mirroring MLflow's `AbstractStore` + `AbstractRegistryStore`).
 `MlflowClient::new` in `crates/ruflow-client/src/lib.rs` resolves the URI exactly
 like MLflow (argument → `MLFLOW_TRACKING_URI` → `sqlite:///mlflow.db`) and picks
-the implementation.
+the implementation. A relative database path becomes absolute there, so the code that
+the app offers to copy works from any folder.
 
 ---
 

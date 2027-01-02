@@ -25,11 +25,30 @@ use std::sync::Arc;
 /// Default tracking URI, same as MLflow 3.x.
 pub const DEFAULT_TRACKING_URI: &str = "sqlite:///mlflow.db";
 
+/// The address of the database at the absolute `path`, which was opened as `uri`.
+fn absolute_uri(path: &Path, uri: &str) -> String {
+    let path = path.to_string_lossy();
+    // `\\?\` paths can't stay, because a `?` ends the path in an address.
+    #[cfg(windows)]
+    let path = path
+        .replace(r"\\?\UNC\", r"\\")
+        .replace(r"\\?\", "")
+        .replace('\\', "/");
+    // ru-flow ignores settings such as `?timeout=60`, but MLflow reads them.
+    let settings = uri
+        .strip_prefix("sqlite://")
+        .and_then(|u| u.find('?').map(|i| &u[i..]))
+        .unwrap_or_default();
+    format!("sqlite:///{path}{settings}")
+}
+
 #[derive(Clone)]
 pub struct MlflowClient {
     pub tracking: Arc<dyn TrackingStore>,
     pub registry: Arc<dyn RegistryStore>,
     pub artifacts: Arc<dyn ArtifactRepo>,
+    /// The server as it was given, or the absolute address of the local database, so that it
+    /// also works in a program that runs in another folder.
     pub tracking_uri: String,
     /// Present for remote backends (gives access to raw endpoints such as `/get-artifact`).
     pub rest: Option<RestStore>,
@@ -99,11 +118,12 @@ impl MlflowClient {
             .map(std::path::PathBuf::from)
             .or_else(|| store.path().parent().map(|d| d.join("mlartifacts")))
             .and_then(|p| std::path::absolute(p).ok());
+        let tracking_uri = absolute_uri(store.path(), uri);
         MlflowClient {
             tracking: store.clone(),
             registry: store.clone(),
             artifacts: Arc::new(ClientArtifactRepo::new(None, proxied)),
-            tracking_uri: uri.to_string(),
+            tracking_uri,
             rest: None,
             store: Some(store),
         }
