@@ -224,9 +224,33 @@ can't be corrupted. That's the right trade for experiment tracking.
 
 **Practice.** `crates/ruflow-store/src/sqlite/mod.rs`: the pragmas
 (`foreign_keys`, `busy_timeout`, `case_sensitive_like` exactly like MLflow, plus
-WAL), and a 30-line connection pool (a `Mutex<Vec<Connection>>` stack: take one,
+WAL), and a small connection pool (a `Mutex<Vec<Connection>>` stack: take one,
 give it back on drop). Every mutation runs in one transaction, so `log_batch`
 with 1,000 metrics is one fsync, not 1,000.
+
+### A database on a network drive: send the questions, not the file
+
+**Theory.** WAL has a price: every program that has the database open shares a
+piece of memory with the others (`mlflow.db-shm`), to agree on what is in the
+log. Programs on one computer can do that. Two computers can't, so
+[WAL doesn't work over a network drive](https://www.sqlite.org/wal.html). The
+classic rollback-journal mode needs no shared memory, only file locks. But some
+network drives get locks wrong: two computers both believe that they are the only
+writer, and the file is damaged. So SQLite advises to
+[keep the file on the computer that runs the database code](https://sqlite.org/useovernet.html).
+For MLflow that's easy, because it already has a protocol for it: one computer
+runs the server next to the file, and everybody else speaks HTTP.
+
+**Practice.** For a team, run `ruflow server` on the computer that has the file
+(section 10 has the commands). If you open a file on a network drive anyway,
+ru-flow does what it can. `crates/ruflow-store/src/drive.rs` asks the operating
+system once what kind of drive it is. If it's a network drive, or if ru-flow can't
+tell (FUSE can be sshfs or a local disk), `crates/ruflow-store/src/sqlite/journal.rs`
+uses the classic mode with `synchronous = FULL`, and a warning says what to do.
+The file itself remembers WAL mode, for every program that opens it later, so
+ru-flow also switches such a file back. That needs the file for a moment without
+other programs. If one keeps it open, ru-flow stops with an error instead of using
+WAL silently.
 
 ### The search DSL: lexer → parser → validator → SQL
 
@@ -482,9 +506,19 @@ Then leave it alone for a minute and check that CPU time hasn't moved.
 
 ## 10. Trade-offs and what's next
 
-* **SQLite only.** It's MLflow's default and covers a team on one machine or a
-  shared volume. PostgreSQL/MySQL would mean a second SQL dialect for the
-  search compiler. The trait seam makes it an additive change.
+* **SQLite only.** It's MLflow's default, and it covers a team: run `ruflow server`
+  on the computer that has the file, and let the others connect to it.
+
+  ```bash
+  ruflow server --host 0.0.0.0 --port 5000                   # next to mlflow.db
+  ruflow ui --tracking-uri http://that-computer:5000         # everybody else
+  ```
+
+  Don't share the file itself on a network drive. WAL needs shared memory, which
+  two computers don't have, and the classic mode needs file locks, which some
+  network drives get wrong (section 4). ru-flow has no login, so keep the port
+  inside a network that you trust. PostgreSQL/MySQL would mean a second SQL dialect
+  for the search compiler. The trait seam makes it an additive change.
 * **Offset page tokens** (like MLflow): simple and compatible, but O(n) to skip
   deep pages. Keyset pagination would be faster for huge experiments, at the cost
   of compatibility with tokens MLflow issued.
