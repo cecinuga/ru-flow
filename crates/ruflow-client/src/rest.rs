@@ -7,10 +7,16 @@
 use base64::Engine;
 use ruflow_core::entities::*;
 use ruflow_core::error::{ErrorCode, MlflowError, Result};
+use ruflow_core::scorers::validate_scorer_name;
 use ruflow_core::store::*;
+use ruflow_core::validation::{parse_experiment_id, parse_experiment_ids};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
+
+/// Ids go into the URL, and servers limit its length.
+const IDS_PER_REQUEST: usize = 500;
 
 /// A tracking server, reached over HTTP. Most programs use it through
 /// [`MlflowClient`](crate::MlflowClient).
@@ -196,7 +202,8 @@ impl RestStore {
                     .and_then(|c| c.as_str())
                     .map(ErrorCode::parse)
                     .unwrap_or(match code {
-                        404 => ErrorCode::ResourceDoesNotExist,
+                        // MLflow explains what it doesn't find, so the address is unknown.
+                        404 => ErrorCode::EndpointNotFound,
                         400 => ErrorCode::InvalidParameterValue,
                         401 => ErrorCode::Unauthenticated,
                         403 => ErrorCode::PermissionDenied,
@@ -717,6 +724,147 @@ impl TrackingStore for RestStore {
             json!({"trace_ids": ids, "run_id": run_id}),
         )
         .map(|_| ())
+    }
+
+    fn register_scorer(
+        &self,
+        experiment_id: &str,
+        name: &str,
+        serialized_scorer: &str,
+    ) -> Result<ScorerVersion> {
+        // A server says that an empty name is missing.
+        validate_scorer_name(name)?;
+        let v = self.call_v(
+            "3.0",
+            "POST",
+            "/scorers/register",
+            json!({"experiment_id": experiment_id, "name": name, "serialized_scorer": serialized_scorer}),
+        )?;
+        let registered = ScorerVersion {
+            experiment_id: experiment_id.to_string(),
+            scorer_name: name.to_string(),
+            scorer_version: req_field(&v, "version")?,
+            serialized_scorer: req_field(&v, "serialized_scorer")?,
+            creation_time: field(&v, "creation_time")?,
+            scorer_id: req_field(&v, "scorer_id")?,
+            tags: BTreeMap::new(),
+        };
+        // The answer has no tags. Without them it is still registered, so that is no error.
+        Ok(self
+            .get_scorer(experiment_id, name, Some(registered.scorer_version))
+            .unwrap_or(registered))
+    }
+    fn list_scorers(&self, scope: &ScorerScope) -> Result<Vec<ScorerVersion>> {
+        let list = |selector: Value| -> Result<Vec<ScorerVersion>> {
+            field(
+                &self.call_v("3.0", "GET", "/scorers/list", selector)?,
+                "scorers",
+            )
+        };
+        match scope {
+            ScorerScope::AllActive => list(json!({})),
+            ScorerScope::Experiment(id) => {
+                // With an empty id, a server would list all experiments.
+                parse_experiment_id(id)?;
+                list(json!({"experiment_id": id}))
+            }
+            ScorerScope::Experiments(ids) => {
+                // Sorted, so that the answers are in order one after the other.
+                let ids: BTreeSet<i64> = parse_experiment_ids(ids)?.into_iter().collect();
+                let ids: Vec<i64> = ids.into_iter().collect();
+                let mut out = Vec::new();
+                for ids in ids.chunks(IDS_PER_REQUEST) {
+                    out.extend(list(json!({"experiment_ids": ids}))?);
+                }
+                Ok(out)
+            }
+        }
+    }
+    fn list_scorer_versions(&self, experiment_id: &str, name: &str) -> Result<Vec<ScorerVersion>> {
+        let v = self.call_v(
+            "3.0",
+            "GET",
+            "/scorers/versions",
+            json!({"experiment_id": experiment_id, "name": name}),
+        )?;
+        field(&v, "scorers")
+    }
+    fn get_scorer(
+        &self,
+        experiment_id: &str,
+        name: &str,
+        version: Option<i64>,
+    ) -> Result<ScorerVersion> {
+        let v = self.call_v(
+            "3.0",
+            "GET",
+            "/scorers/get",
+            json!({"experiment_id": experiment_id, "name": name, "version": version}),
+        )?;
+        req_field(&v, "scorer")
+    }
+    fn delete_scorer(&self, experiment_id: &str, name: &str, version: Option<i64>) -> Result<()> {
+        self.call_v(
+            "3.0",
+            "DELETE",
+            "/scorers/delete",
+            json!({"experiment_id": experiment_id, "name": name, "version": version}),
+        )
+        .map(|_| ())
+    }
+    fn update_scorer_tags(
+        &self,
+        experiment_id: &str,
+        name: &str,
+        tags: &BTreeMap<String, String>,
+        delete_keys: &[String],
+    ) -> Result<()> {
+        self.call_v(
+            "3.0",
+            "POST",
+            "/scorers/update-tags",
+            json!({"experiment_id": experiment_id, "name": name, "tags": tags, "delete_keys": delete_keys}),
+        )
+        .map(|_| ())
+        .map_err(|e| match e.code {
+            ErrorCode::EndpointNotFound => MlflowError::not_implemented(
+                "This server doesn't know scorer tags. They need MLflow 3.19.0.",
+            ),
+            _ => e,
+        })
+    }
+    fn get_online_scoring_configs(
+        &self,
+        scorer_ids: &[String],
+    ) -> Result<Vec<OnlineScoringConfig>> {
+        let ids: BTreeSet<&String> = scorer_ids.iter().collect();
+        let ids: Vec<&String> = ids.into_iter().collect();
+        let mut out: Vec<OnlineScoringConfig> = Vec::new();
+        for ids in ids.chunks(IDS_PER_REQUEST) {
+            let v = self.call_v(
+                "3.0",
+                "GET",
+                "/scorers/online-configs",
+                json!({"scorer_ids": ids}),
+            )?;
+            out.extend(field::<Vec<_>>(&v, "configs")?);
+        }
+        Ok(out)
+    }
+    fn set_online_scoring_config(
+        &self,
+        experiment_id: &str,
+        name: &str,
+        sample_rate: f64,
+        filter_string: Option<&str>,
+    ) -> Result<OnlineScoringConfig> {
+        let v = self.call_v(
+            "3.0",
+            "PUT",
+            "/scorers/online-config",
+            json!({"experiment_id": experiment_id, "name": name, "sample_rate": sample_rate, "filter_string": filter_string}),
+        )?;
+        req_field(&v, "config")
     }
 }
 

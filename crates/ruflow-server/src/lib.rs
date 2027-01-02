@@ -17,6 +17,7 @@
 pub mod api;
 pub mod otlp;
 pub mod req;
+pub mod scorers;
 pub mod webhooks;
 
 use axum::body::{Body, Bytes};
@@ -115,15 +116,18 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'sta
         .map_err(|e| MlflowError::internal(format!("worker failed: {e}")))?
 }
 
+type ReadRequest = fn(Option<&str>, &[u8], HashMap<String, String>) -> Result<req::Req>;
+
 async fn dispatch(
     st: Arc<AppState>,
     h: api::Handler,
+    read_request: ReadRequest,
     path: HashMap<String, String>,
     q: Option<String>,
     body: Bytes,
 ) -> Response {
     let res = blocking(move || {
-        let req = req::Req::new(q.as_deref(), &body, path)?;
+        let req = read_request(q.as_deref(), &body, path)?;
         h(&st, &req)
     })
     .await;
@@ -133,17 +137,22 @@ async fn dispatch(
     }
 }
 
-fn method_router(m: api::M, h: api::Handler) -> MethodRouter<Arc<AppState>> {
+fn method_router(
+    m: api::M,
+    h: api::Handler,
+    read_request: ReadRequest,
+) -> MethodRouter<Arc<AppState>> {
     let f = move |State(st): St, params: RawPathParams, RawQuery(q): RawQuery, body: Bytes| async move {
         let path: HashMap<String, String> = params
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
-        dispatch(st, h, path, q, body).await
+        dispatch(st, h, read_request, path, q, body).await
     };
     match m {
         api::M::Get => get(f),
         api::M::Post => post(f),
+        api::M::Put => put(f),
         api::M::Patch => patch(f),
         api::M::Delete => delete(f),
     }
@@ -445,12 +454,24 @@ pub fn router(state: Arc<AppState>) -> Router {
     let mut r: Router<Arc<AppState>> = Router::new();
     for prefix in ["/api/2.0/mlflow", "/ajax-api/2.0/mlflow"] {
         for (m, path, h) in api::routes_v2() {
-            r = r.route(&format!("{prefix}{path}"), method_router(m, h));
+            r = r.route(
+                &format!("{prefix}{path}"),
+                method_router(m, h, req::Req::new),
+            );
         }
     }
     for prefix in ["/api/3.0/mlflow", "/ajax-api/3.0/mlflow"] {
         for (m, path, h) in api::routes_v3() {
-            r = r.route(&format!("{prefix}{path}"), method_router(m, h));
+            r = r.route(
+                &format!("{prefix}{path}"),
+                method_router(m, h, req::Req::new),
+            );
+        }
+        for (m, path, h) in scorers::routes() {
+            r = r.route(
+                &format!("{prefix}{path}"),
+                method_router(m, h, scorers::read_request),
+            );
         }
     }
     for prefix in [

@@ -863,6 +863,55 @@ pub struct Webhook {
     pub secret: Option<String>,
 }
 
+// ---------------------------------------------------------------------------
+// Scorers (MLflow's UI calls them judges)
+// ---------------------------------------------------------------------------
+
+/// One version of a scorer, and the tags of the scorer, which all its versions share.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ScorerVersion {
+    /// A number in MLflow's JSON, unlike the experiment ids of other entities.
+    #[serde(
+        serialize_with = "ser_id_as_num",
+        deserialize_with = "de_string_or_num"
+    )]
+    pub experiment_id: String,
+    pub scorer_name: String,
+    #[serde(deserialize_with = "de_i64")]
+    pub scorer_version: i64,
+    /// JSON text, as the Python client wrote it.
+    pub serialized_scorer: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_i64"
+    )]
+    pub creation_time: Option<i64>,
+    pub scorer_id: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tags: BTreeMap<String, String>,
+}
+
+/// How much of an experiment's new traces a scorer evaluates by itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct OnlineScoringConfig {
+    pub online_scoring_config_id: String,
+    pub scorer_id: String,
+    /// From 0 (off) to 1 (every trace).
+    pub sample_rate: f64,
+    #[serde(deserialize_with = "de_string_or_num")]
+    pub experiment_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter_string: Option<String>,
+}
+
+fn ser_id_as_num<S: serde::Serializer>(id: &str, s: S) -> Result<S::Ok, S::Error> {
+    match id.parse::<i64>() {
+        Ok(n) => s.serialize_i64(n),
+        Err(_) => s.serialize_str(id),
+    }
+}
+
 /// A page of results plus the opaque token for the next page.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Page<T> {

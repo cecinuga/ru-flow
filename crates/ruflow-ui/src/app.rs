@@ -1,6 +1,6 @@
 //! App shell: state, navigation, background jobs, sidebar, dialogs and toasts.
 
-use crate::pages::{compare, experiments, logged_models, registry, run, runs, traces};
+use crate::pages::{compare, experiments, judges, logged_models, registry, run, runs, traces};
 use crate::theme;
 use crate::widgets::{self as w, pal};
 use crate::worker::{Apply, Worker};
@@ -86,6 +86,7 @@ pub enum Route {
     LoggedModels { exp: String },
     LoggedModel { id: String },
     Traces { exp: String },
+    Judges { exp: String },
     Run { run: String, tab: RunTab },
     Compare { exp: String, runs: Vec<String> },
     Registry,
@@ -225,6 +226,7 @@ pub struct App {
     pub registry: registry::State,
     pub lm: logged_models::State,
     pub traces: traces::State,
+    pub judges: judges::State,
     tour: Option<crate::tour::Tour>,
 }
 
@@ -268,6 +270,7 @@ impl App {
             registry: Default::default(),
             lm: Default::default(),
             traces: Default::default(),
+            judges: Default::default(),
             tour,
         };
         app.enter();
@@ -317,6 +320,10 @@ impl App {
                 self.current_exp = Some(exp.clone());
                 traces::enter(self, &exp);
             }
+            Route::Judges { exp } => {
+                self.current_exp = Some(exp.clone());
+                judges::enter(self, &exp);
+            }
             Route::Run { run, tab } => run::enter(self, &run, tab),
             Route::Compare { exp, runs } => {
                 self.current_exp = Some(exp);
@@ -352,6 +359,14 @@ impl App {
                 }
             })
         });
+    }
+
+    /// What Python has to connect to, to see the data of this app.
+    pub fn address(&self) -> String {
+        match self.served {
+            Some(a) => format!("http://{a}"),
+            None => self.client.tracking_uri.clone(),
+        }
     }
 
     pub fn exp_name(&self, id: &str) -> String {
@@ -606,6 +621,10 @@ impl App {
                     if nav_item(ui, "🔀", "Traces", in_traces) {
                         go = Some(Route::Traces { exp: exp.clone() });
                     }
+                    let in_judges = matches!(route, Route::Judges { .. });
+                    if nav_item(ui, "⚖", "Judges", in_judges) {
+                        go = Some(Route::Judges { exp: exp.clone() });
+                    }
                     if nav_item(ui, "☰", "Training runs", in_runs) {
                         go = Some(Route::Runs { exp: exp.clone() });
                     }
@@ -671,6 +690,7 @@ impl App {
             Route::LoggedModels { exp } => logged_models::list_ui(self, ui, &exp),
             Route::LoggedModel { id } => logged_models::detail_ui(self, ui, &id),
             Route::Traces { exp } => traces::ui(self, ui, &exp),
+            Route::Judges { exp } => judges::ui(self, ui, &exp),
             Route::Run { run, tab } => run::ui(self, ui, &run, tab),
             Route::Compare { exp, runs } => compare::ui(self, ui, &exp, &runs),
             Route::Registry => registry::list_ui(self, ui, false),

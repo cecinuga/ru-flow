@@ -1,0 +1,604 @@
+# From MLflow 3.19.0, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+# Requests about scorers, each with the status and the JSON that an MLflow server answered.
+#   $name      the text after "$name = ", or the scorer of the request for $sent
+#   <time>     milliseconds since 1970
+#   <id1>      an id, always the same for the same number
+#   <250 x k>  the letter k, 250 times
+# A line with === starts again with an empty database.
+# Left out: "error_class" and "sqlstate" of the errors, and answers that ru-flow changes on purpose.
+
+$judge = {"name": "correct", "instructions_judge_pydantic_data": {"instructions": "Is {{ outputs }} correct?", "model": "openai:/gpt-4.1"}}
+$judge2 = {"name": "correct", "instructions_judge_pydantic_data": {"instructions": "Is {{ outputs }} correct?", "model": "openai:/gpt-5"}}
+$builtin = {"name": "safety", "builtin_scorer_class": "Safety", "builtin_scorer_pydantic_data": {"name": "safety", "model": null}}
+$params = {"name": "correct", "instructions_judge_pydantic_data": {"instructions": "Is {{ outputs }} correct?", "model": "openai:/gpt-4.1", "inference_params": {"temperature": 0.1}}}
+$library = {"name": "lib", "third_party_scorer_data": {"module": "m", "class": "C", "metric_name": "M", "model": "openai:/x", "kwargs": {"threshold": 0.5}}}
+$region = {"name": "correct", "instructions_judge_pydantic_data": {"instructions": "Is {{ outputs }} correct?", "model": "openai:/gpt-4.1", "inference_params": {"aws_region_name": "eu-west-1"}}}
+$custom code is refused = "Custom scorer registration (using @scorer decorator) is disabled by default outside of Databricks tracking environments due to security concerns. Custom scorers require arbitrary code execution during deserialization.\n\nTo use custom scorers:\n1. Configure MLflow to use a Databricks tracking URI, or\n2. Manage your custom scorer code in a source code repository (e.g., GitHub) and import it directly, or\n3. On a self-managed MLflow server (or local environment) that you trust to run the scorer's code, set the MLFLOW_SERVER_ENABLE_CUSTOM_SCORERS environment variable to true, or\n4. Use built-in scorers or make_judge() scorers instead."
+
+=== all calls
+
+# setup
+POST experiments/create {"name": "e1"}
+200 {"experiment_id": "1"}
+
+# setup
+POST experiments/create {"name": "e2"}
+200 {"experiment_id": "2"}
+
+# setup: deleted below
+POST experiments/create {"name": "e3"}
+200 {"experiment_id": "3"}
+
+# no scorers yet
+GET scorers/list {"experiment_id": "1"}
+200 {}
+
+# first version
+POST scorers/register {"experiment_id": "1", "name": "correct", "serialized_scorer": "$judge"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "correct", "scorer_id": "<id1>", "serialized_scorer": "$judge", "version": 1}
+
+# second version
+POST scorers/register {"experiment_id": "1", "name": "correct", "serialized_scorer": "$judge2"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "correct", "scorer_id": "<id1>", "serialized_scorer": "$judge2", "version": 2}
+
+# names are case-sensitive
+POST scorers/register {"experiment_id": "1", "name": "Correct", "serialized_scorer": "$judge"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "Correct", "scorer_id": "<id2>", "serialized_scorer": "$judge", "version": 1}
+
+# another scorer
+POST scorers/register {"experiment_id": "1", "name": "safety", "serialized_scorer": "$builtin"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "safety", "scorer_id": "<id3>", "serialized_scorer": "$builtin", "version": 1}
+
+# the same name in another experiment
+POST scorers/register {"experiment_id": "2", "name": "correct", "serialized_scorer": "$builtin"}
+200 {"creation_time": "<time>", "experiment_id": "2", "name": "correct", "scorer_id": "<id4>", "serialized_scorer": "$builtin", "version": 1}
+
+# unicode and spaces
+POST scorers/register {"experiment_id": "2", "name": " é judge ", "serialized_scorer": "$builtin"}
+200 {"creation_time": "<time>", "experiment_id": "2", "name": " é judge ", "scorer_id": "<id5>", "serialized_scorer": "$builtin", "version": 1}
+
+# in an experiment that gets deleted
+POST scorers/register {"experiment_id": "3", "name": "gone", "serialized_scorer": "$builtin"}
+200 {"creation_time": "<time>", "experiment_id": "3", "name": "gone", "scorer_id": "<id6>", "serialized_scorer": "$builtin", "version": 1}
+
+# setup
+POST experiments/delete {"experiment_id": "3"}
+200 {}
+
+# no name
+POST scorers/register {"experiment_id": "1", "name": "", "serialized_scorer": "$builtin"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Missing value for required parameter 'name'. See the API docs for more information about request parameters."}
+
+# a blank name
+POST scorers/register {"experiment_id": "1", "name": "   ", "serialized_scorer": "$builtin"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Scorer name cannot be empty or contain only whitespace."}
+
+# not JSON
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "oops"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "serialized_scorer must be valid JSON"}
+
+# an empty model
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"name\": \"correct\", \"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} correct?\", \"model\": \" \"}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Scorer model cannot be empty or contain only whitespace."}
+
+# a model that is not text
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"name\": \"correct\", \"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} correct?\", \"model\": 3}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Scorer model must be a string, got int."}
+
+# an unknown gateway endpoint
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"name\": \"correct\", \"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} correct?\", \"model\": \"gateway:/nope\"}}"}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "GatewayEndpoint not found (name='nope')"}
+
+# custom code
+POST scorers/register {"experiment_id": "1", "name": "mine", "serialized_scorer": "{\"name\": \"mine\", \"call_source\": \"return 1\", \"call_signature\": \"(outputs)\", \"original_func_name\": \"mine\"}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "$custom code is refused"}
+
+# custom code in an ensemble
+POST scorers/register {"experiment_id": "1", "name": "mine", "serialized_scorer": "{\"name\": \"ens\", \"ensemble_scorer_data\": {\"scorers\": [{\"name\": \"mine\", \"call_source\": \"return 1\", \"call_signature\": \"(outputs)\", \"original_func_name\": \"mine\"}]}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "$custom code is refused"}
+
+# where requests go
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"name\": \"correct\", \"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} correct?\", \"model\": \"openai:/gpt-4.1\", \"inference_params\": {\"api_base\": \"http://evil\", \"temperature\": 0}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params must not contain 'api_base': these options choose where the judge's LLM client sends requests. Configure the judge endpoint on the server instead, for example through a gateway endpoint ('gateway:/<name>') or the provider's environment variables."}
+
+# where requests go, nested
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"name\": \"correct\", \"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} correct?\", \"model\": \"openai:/gpt-4.1\", \"inference_params\": {\"a\": [[\"base_url\", \"x\"]], \"b\": {\"api_base\": 1}}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params must not contain 'api_base', 'base_url': these options choose where the judge's LLM client sends requests. Configure the judge endpoint on the server instead, for example through a gateway endpoint ('gateway:/<name>') or the provider's environment variables."}
+
+# params are a list
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"name\": \"correct\", \"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} correct?\", \"model\": \"openai:/gpt-4.1\", \"inference_params\": [[\"a\", 1]]}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params must be a JSON object, got list."}
+
+# harmless params
+POST scorers/register {"experiment_id": "2", "name": "params", "serialized_scorer": "$params"}
+200 {"creation_time": "<time>", "experiment_id": "2", "name": "params", "scorer_id": "<id7>", "serialized_scorer": "$params", "version": 1}
+
+# a library scorer
+POST scorers/register {"experiment_id": "2", "name": "lib", "serialized_scorer": "$library"}
+200 {"creation_time": "<time>", "experiment_id": "2", "name": "lib", "scorer_id": "<id8>", "serialized_scorer": "$library", "version": 1}
+
+# a library scorer, where requests go
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"name\": \"lib\", \"third_party_scorer_data\": {\"model\": \"openai:/x\", \"kwargs\": {\"completion_kwargs\": {\"base_url\": \"x\"}}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "third_party_scorer_data.kwargs must not contain 'base_url': these options choose where the scorer's LLM client sends requests. Configure the judge endpoint on the server instead, for example through a gateway endpoint ('gateway:/<name>') or the provider's environment variables."}
+
+# a library scorer, kwargs are a list
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"name\": \"lib\", \"third_party_scorer_data\": {\"kwargs\": [1]}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "third_party_scorer_data.kwargs must be a JSON object, got list."}
+
+# a region that is a host
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"name\": \"correct\", \"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} correct?\", \"model\": \"openai:/gpt-4.1\", \"inference_params\": {\"aws_region_name\": \"evil.com/\"}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params 'aws_region_name' must contain only lowercase letters, digits, and hyphens; got 'evil.com/'"}
+
+# a good region
+POST scorers/register {"experiment_id": "2", "name": "region", "serialized_scorer": "$region"}
+200 {"creation_time": "<time>", "experiment_id": "2", "name": "region", "scorer_id": "<id9>", "serialized_scorer": "$region", "version": 1}
+
+# a deleted experiment
+POST scorers/register {"experiment_id": "3", "name": "x", "serialized_scorer": "$builtin"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "The experiment 3 must be in the 'active' state. Current state is deleted."}
+
+# an unknown experiment
+POST scorers/register {"experiment_id": "999", "name": "x", "serialized_scorer": "$builtin"}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "No Experiment with id=999 exists"}
+
+# a bad experiment id
+POST scorers/register {"experiment_id": "abc", "name": "x", "serialized_scorer": "$builtin"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid experiment ID 'abc'. Experiment ID must be a valid integer."}
+
+# no experiment
+POST scorers/register {"name": "x", "serialized_scorer": "$builtin"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Missing value for required parameter 'experiment_id'. See the API docs for more information about request parameters."}
+
+# no scorer
+POST scorers/register {"experiment_id": "1", "name": "x"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Missing value for required parameter 'serialized_scorer'. See the API docs for more information about request parameters."}
+
+# name is a number
+POST scorers/register {"experiment_id": "1", "name": 5, "serialized_scorer": "$builtin"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid value 5 for parameter 'name' supplied:  Hint: Value was of type 'int'. See the API docs for more information about request parameters."}
+
+# experiment is a number
+POST scorers/register {"experiment_id": 1, "name": "x", "serialized_scorer": "$builtin"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid value 1 for parameter 'experiment_id' supplied:  Hint: Value was of type 'int'. See the API docs for more information about request parameters."}
+
+# scorer is an object
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": {}}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid value {} for parameter 'serialized_scorer' supplied:  Hint: Value was of type 'dict'. See the API docs for more information about request parameters."}
+
+# the latest version
+GET scorers/get {"experiment_id": "1", "name": "correct"}
+200 {"scorer": {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 2, "serialized_scorer": "$judge2"}}
+
+# one version
+GET scorers/get {"experiment_id": "1", "name": "correct", "version": 1}
+200 {"scorer": {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 1, "serialized_scorer": "$judge"}}
+
+# an unknown version
+GET scorers/get {"experiment_id": "1", "name": "correct", "version": 9}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'correct' and version 9 not found for experiment 1."}
+
+# an unknown name
+GET scorers/get {"experiment_id": "1", "name": "nope"}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'nope' not found for experiment 1."}
+
+# version is not a number
+GET scorers/get {"experiment_id": "1", "name": "correct", "version": "x"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid value \"x\" for parameter 'version' supplied:  Hint: Value was of type 'str'. See the API docs for more information about request parameters."}
+
+# no name
+GET scorers/get {"experiment_id": "1"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Missing value for required parameter 'name'. See the API docs for more information about request parameters."}
+
+# a deleted experiment
+GET scorers/get {"experiment_id": "3", "name": "gone"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "The experiment 3 must be in the 'active' state. Current state is deleted."}
+
+# an unknown experiment
+GET scorers/get {"experiment_id": "999", "name": "x"}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "No Experiment with id=999 exists"}
+
+# the latest version of each
+GET scorers/list {"experiment_id": "1"}
+200 {"scorers": [{"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id2>", "scorer_name": "Correct", "scorer_version": 1, "serialized_scorer": "$judge"}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 2, "serialized_scorer": "$judge2"}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id3>", "scorer_name": "safety", "scorer_version": 1, "serialized_scorer": "$builtin"}]}
+
+# two experiments
+GET scorers/list {"experiment_ids": ["2", "1", "1"]}
+200 {"scorers": [{"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id2>", "scorer_name": "Correct", "scorer_version": 1, "serialized_scorer": "$judge"}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 2, "serialized_scorer": "$judge2"}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id3>", "scorer_name": "safety", "scorer_version": 1, "serialized_scorer": "$builtin"}, {"creation_time": "<time>", "experiment_id": 2, "scorer_id": "<id5>", "scorer_name": " é judge ", "scorer_version": 1, "serialized_scorer": "$builtin"}, {"creation_time": "<time>", "experiment_id": 2, "scorer_id": "<id4>", "scorer_name": "correct", "scorer_version": 1, "serialized_scorer": "$builtin"}, {"creation_time": "<time>", "experiment_id": 2, "scorer_id": "<id8>", "scorer_name": "lib", "scorer_version": 1, "serialized_scorer": "$library"}, {"creation_time": "<time>", "experiment_id": 2, "scorer_id": "<id7>", "scorer_name": "params", "scorer_version": 1, "serialized_scorer": "$params"}, {"creation_time": "<time>", "experiment_id": 2, "scorer_id": "<id9>", "scorer_name": "region", "scorer_version": 1, "serialized_scorer": "$region"}]}
+
+# of several, without deleted and unknown ones
+GET scorers/list {"experiment_ids": ["1", "3", "999"]}
+200 {"scorers": [{"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id2>", "scorer_name": "Correct", "scorer_version": 1, "serialized_scorer": "$judge"}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 2, "serialized_scorer": "$judge2"}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id3>", "scorer_name": "safety", "scorer_version": 1, "serialized_scorer": "$builtin"}]}
+
+# all active experiments
+GET scorers/list
+200 {"scorers": [{"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id2>", "scorer_name": "Correct", "scorer_version": 1, "serialized_scorer": "$judge"}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 2, "serialized_scorer": "$judge2"}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id3>", "scorer_name": "safety", "scorer_version": 1, "serialized_scorer": "$builtin"}, {"creation_time": "<time>", "experiment_id": 2, "scorer_id": "<id5>", "scorer_name": " é judge ", "scorer_version": 1, "serialized_scorer": "$builtin"}, {"creation_time": "<time>", "experiment_id": 2, "scorer_id": "<id4>", "scorer_name": "correct", "scorer_version": 1, "serialized_scorer": "$builtin"}, {"creation_time": "<time>", "experiment_id": 2, "scorer_id": "<id8>", "scorer_name": "lib", "scorer_version": 1, "serialized_scorer": "$library"}, {"creation_time": "<time>", "experiment_id": 2, "scorer_id": "<id7>", "scorer_name": "params", "scorer_version": 1, "serialized_scorer": "$params"}, {"creation_time": "<time>", "experiment_id": 2, "scorer_id": "<id9>", "scorer_name": "region", "scorer_version": 1, "serialized_scorer": "$region"}]}
+
+# both selectors
+GET scorers/list {"experiment_id": "1", "experiment_ids": ["2"]}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Cannot specify both 'experiment_id' and 'experiment_ids'. Use 'experiment_ids' to scope the query to multiple experiments, or 'experiment_id' to scope it to a single experiment."}
+
+# a deleted experiment
+GET scorers/list {"experiment_id": "3"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "The experiment 3 must be in the 'active' state. Current state is deleted."}
+
+# a bad id
+GET scorers/list {"experiment_ids": ["abc"]}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid experiment ID 'abc'. Experiment ID must be a valid integer."}
+
+# an unknown experiment
+GET scorers/list {"experiment_id": "999"}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "No Experiment with id=999 exists"}
+
+# an empty list
+GET scorers/list {"experiment_ids": [""]}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid experiment ID: ''"}
+
+# all versions
+GET scorers/versions {"experiment_id": "1", "name": "correct"}
+200 {"scorers": [{"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 1, "serialized_scorer": "$judge"}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 2, "serialized_scorer": "$judge2"}]}
+
+# an unknown name
+GET scorers/versions {"experiment_id": "1", "name": "nope"}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'nope' not found for experiment 1."}
+
+# no name
+GET scorers/versions {"experiment_id": "1"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Missing value for required parameter 'name'. See the API docs for more information about request parameters."}
+
+# set two
+POST scorers/update-tags {"experiment_id": "1", "name": "correct", "tags": {"team": "a", "z": ""}}
+200 {}
+
+# change one, add one, delete one
+POST scorers/update-tags {"experiment_id": "1", "name": "correct", "tags": {"team": "b", "new": "é"}, "delete_keys": ["z", "z", "not there"]}
+200 {}
+
+# tags are on every version
+GET scorers/get {"experiment_id": "1", "name": "correct", "version": 1}
+200 {"scorer": {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 1, "serialized_scorer": "$judge", "tags": {"new": "é", "team": "b"}}}
+
+# tags in the list
+GET scorers/list {"experiment_id": "1"}
+200 {"scorers": [{"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id2>", "scorer_name": "Correct", "scorer_version": 1, "serialized_scorer": "$judge"}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 2, "serialized_scorer": "$judge2", "tags": {"new": "é", "team": "b"}}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id3>", "scorer_name": "safety", "scorer_version": 1, "serialized_scorer": "$builtin"}]}
+
+# tags in the versions
+GET scorers/versions {"experiment_id": "1", "name": "correct"}
+200 {"scorers": [{"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 1, "serialized_scorer": "$judge", "tags": {"new": "é", "team": "b"}}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 2, "serialized_scorer": "$judge2", "tags": {"new": "é", "team": "b"}}]}
+
+# nothing to do
+POST scorers/update-tags {"experiment_id": "1", "name": "correct"}
+200 {}
+
+# set and delete the same
+POST scorers/update-tags {"experiment_id": "1", "name": "correct", "tags": {"a": "b"}, "delete_keys": ["a"]}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "A scorer tag cannot be set and deleted in the same update."}
+
+# a value that is a number
+POST scorers/update-tags {"experiment_id": "1", "name": "correct", "tags": {"a": 1}}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Scorer tag values must be strings."}
+
+# tags are a list
+POST scorers/update-tags {"experiment_id": "1", "name": "correct", "tags": ["a"]}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid value [\"a\"] for parameter 'tags' supplied:  Hint: Value was of type 'list'. See the API docs for more information about request parameters."}
+
+# a bad key
+POST scorers/update-tags {"experiment_id": "1", "name": "correct", "tags": {"a$": "b"}}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid value \"a$\" for parameter 'key' supplied: Names may only contain alphanumerics, underscores (_), dashes (-), periods (.), spaces ( ), colon(:) and slashes (/)."}
+
+# an empty key
+POST scorers/update-tags {"experiment_id": "1", "name": "correct", "tags": {"": "b"}}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid value \"\" for parameter 'key' supplied: Names may be treated as files in certain cases, and must not resolve to other names when treated as such. This name would resolve to '.'"}
+
+# a long key
+POST scorers/update-tags {"experiment_id": "1", "name": "correct", "tags": {"<251 x k>": "b"}}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "'key' exceeds the maximum length of 250 characters"}
+
+# the longest key
+POST scorers/update-tags {"experiment_id": "1", "name": "safety", "tags": {"<250 x k>": "b"}}
+200 {}
+
+# a bad key to delete
+POST scorers/update-tags {"experiment_id": "1", "name": "correct", "delete_keys": ["a$"]}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid value \"a$\" for parameter 'key' supplied: Names may only contain alphanumerics, underscores (_), dashes (-), periods (.), spaces ( ), colon(:) and slashes (/)."}
+
+# a long value
+POST scorers/update-tags {"experiment_id": "1", "name": "safety", "tags": {"long": "<8001 x v>"}}
+200 {}
+
+# get an unknown name
+GET scorers/get {"experiment_id": "1", "name": "nope"}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'nope' not found for experiment 1."}
+
+# delete keys are numbers
+POST scorers/update-tags {"experiment_id": "1", "name": "correct", "delete_keys": [1]}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid value [1] for parameter 'delete_keys' supplied:  Hint: Value was of type 'list'. See the API docs for more information about request parameters."}
+
+# an unknown name
+POST scorers/update-tags {"experiment_id": "1", "name": "nope", "tags": {"a": "b"}}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'nope' not found for experiment 1."}
+
+# another case
+POST scorers/update-tags {"experiment_id": "1", "name": "CORRECT", "tags": {"a": "b"}}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'CORRECT' not found for experiment 1."}
+
+# a deleted experiment
+POST scorers/update-tags {"experiment_id": "3", "name": "gone", "tags": {"a": "b"}}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "The experiment 3 must be in the 'active' state. Current state is deleted."}
+
+# no name
+POST scorers/update-tags {"experiment_id": "1"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Missing value for required parameter 'name'. See the API docs for more information about request parameters."}
+
+# tags are null
+POST scorers/update-tags {"experiment_id": "1", "name": "correct", "tags": null}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid value null for parameter 'tags' supplied:  Hint: Value was of type 'NoneType'. See the API docs for more information about request parameters."}
+
+# a list
+POST scorers/update-tags []
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Expected a JSON object."}
+
+# not JSON
+POST scorers/update-tags {
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Expected a JSON object."}
+
+# no online settings
+GET scorers/online-configs {"scorer_ids": ["<id1>", "<id3>"]}
+200 {"configs": []}
+
+# no ids
+GET scorers/online-configs
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Missing value for required parameter 'scorer_ids'. See the API docs for more information about request parameters."}
+
+# unknown id
+GET scorers/online-configs {"scorer_ids": ["x"]}
+200 {"configs": []}
+
+# off
+PUT scorers/online-config {"experiment_id": "1", "name": "correct", "sample_rate": 0}
+200 {"config": {"experiment_id": "1", "online_scoring_config_id": "<id10>", "sample_rate": 0.0, "scorer_id": "<id1>"}}
+
+# off, with a filter
+PUT scorers/online-config {"experiment_id": "1", "name": "correct", "sample_rate": 0.0, "filter_string": "status = 'OK'"}
+200 {"config": {"experiment_id": "1", "filter_string": "status = 'OK'", "online_scoring_config_id": "<id11>", "sample_rate": 0.0, "scorer_id": "<id1>"}}
+
+# the last settings win
+GET scorers/online-configs {"scorer_ids": ["<id1>", "<id3>"]}
+200 {"configs": [{"experiment_id": "1", "filter_string": "status = 'OK'", "online_scoring_config_id": "<id11>", "sample_rate": 0.0, "scorer_id": "<id1>"}]}
+
+# on, but not a gateway model
+PUT scorers/online-config {"experiment_id": "1", "name": "correct", "sample_rate": 0.5}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Scorer 'correct' does not use a gateway model. Automatic evaluation is only supported for scorers that use gateway models."}
+
+# more than 1
+PUT scorers/online-config {"experiment_id": "1", "name": "correct", "sample_rate": 1.5}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "sample_rate must be between 0.0 and 1.0, got 1.5"}
+
+# less than 0
+PUT scorers/online-config {"experiment_id": "1", "name": "correct", "sample_rate": -1}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "sample_rate must be between 0.0 and 1.0, got -1.0"}
+
+# no rate
+PUT scorers/online-config {"experiment_id": "1", "name": "correct"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Missing value for required parameter 'sample_rate'. See the API docs for more information about request parameters."}
+
+# a rate in text
+PUT scorers/online-config {"experiment_id": "1", "name": "correct", "sample_rate": "0"}
+200 {"config": {"experiment_id": "1", "online_scoring_config_id": "<id12>", "sample_rate": 0.0, "scorer_id": "<id1>"}}
+
+# a bad filter
+PUT scorers/online-config {"experiment_id": "1", "name": "correct", "sample_rate": 0, "filter_string": "nope nope"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid clause(s) in filter string: 'nope nope'"}
+
+# a filter that is a number
+PUT scorers/online-config {"experiment_id": "1", "name": "correct", "sample_rate": 0, "filter_string": 3}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid value 3 for parameter 'filter_string' supplied: Value was of type 'int'. Expected type 'str' or None."}
+
+# an unknown scorer
+PUT scorers/online-config {"experiment_id": "1", "name": "nope", "sample_rate": 0}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'nope' not found for experiment 1."}
+
+# an unknown version
+DELETE scorers/delete {"experiment_id": "1", "name": "correct", "version": 9}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'correct' and version 9 not found for experiment 1."}
+
+# one version
+DELETE scorers/delete {"experiment_id": "1", "name": "correct", "version": 2}
+200 {}
+
+# the older one is the latest now, with tags
+GET scorers/get {"experiment_id": "1", "name": "correct"}
+200 {"scorer": {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 1, "serialized_scorer": "$judge", "tags": {"new": "é", "team": "b"}}}
+
+# numbers go on from the highest
+POST scorers/register {"experiment_id": "1", "name": "correct", "serialized_scorer": "$judge"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "correct", "scorer_id": "<id1>", "serialized_scorer": "$judge", "version": 2}
+
+# one version
+DELETE scorers/delete {"experiment_id": "1", "name": "correct", "version": 1}
+200 {}
+
+# the last version
+DELETE scorers/delete {"experiment_id": "1", "name": "correct", "version": 2}
+200 {}
+
+# no versions left
+GET scorers/get {"experiment_id": "1", "name": "correct"}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'correct' not found for experiment 1."}
+
+# no versions left
+GET scorers/versions {"experiment_id": "1", "name": "correct"}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'correct' not found for experiment 1."}
+
+# no versions left
+POST scorers/update-tags {"experiment_id": "1", "name": "correct", "tags": {"a": "b"}}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'correct' not found for experiment 1."}
+
+# not in the list
+GET scorers/list {"experiment_id": "1"}
+200 {"scorers": [{"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id2>", "scorer_name": "Correct", "scorer_version": 1, "serialized_scorer": "$judge"}, {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id3>", "scorer_name": "safety", "scorer_version": 1, "serialized_scorer": "$builtin", "tags": {"<250 x k>": "b", "long": "<8000 x v>"}}]}
+
+# a new start, without the old tags
+POST scorers/register {"experiment_id": "1", "name": "correct", "serialized_scorer": "$judge"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "correct", "scorer_id": "<id1>", "serialized_scorer": "$judge", "version": 1}
+
+# a new start, without the old tags
+GET scorers/get {"experiment_id": "1", "name": "correct"}
+200 {"scorer": {"creation_time": "<time>", "experiment_id": 1, "scorer_id": "<id1>", "scorer_name": "correct", "scorer_version": 1, "serialized_scorer": "$judge"}}
+
+# all versions
+DELETE scorers/delete {"experiment_id": "1", "name": "safety"}
+200 {}
+
+# gone
+GET scorers/get {"experiment_id": "1", "name": "safety"}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'safety' not found for experiment 1."}
+
+# again
+DELETE scorers/delete {"experiment_id": "1", "name": "safety"}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Scorer with name 'safety' not found for experiment 1."}
+
+# no name
+DELETE scorers/delete {"experiment_id": "1"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Missing value for required parameter 'name'. See the API docs for more information about request parameters."}
+
+=== what register refuses
+
+# setup
+POST experiments/create {"name": "e1"}
+200 {"experiment_id": "1"}
+
+# the text is checked before the name
+POST scorers/register {"experiment_id": "9", "name": " ", "serialized_scorer": "oops"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "serialized_scorer must be valid JSON"}
+
+# custom code is checked before options
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"name\": \"mine\", \"call_source\": \"return 1\", \"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"api_base\": \"x\"}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "$custom code is refused"}
+
+# custom code is checked before the name
+POST scorers/register {"experiment_id": "9", "name": " ", "serialized_scorer": "{\"name\": \"mine\", \"call_source\": \"return 1\"}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "$custom code is refused"}
+
+# options are checked before the name
+POST scorers/register {"experiment_id": "9", "name": " ", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"api_base\": \"x\"}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params must not contain 'api_base': these options choose where the judge's LLM client sends requests. Configure the judge endpoint on the server instead, for example through a gateway endpoint ('gateway:/<name>') or the provider's environment variables."}
+
+# the name is checked before the experiment
+POST scorers/register {"experiment_id": "9", "name": " ", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \" \"}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Scorer name cannot be empty or contain only whitespace."}
+
+# the experiment is checked before the model
+POST scorers/register {"experiment_id": "9", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \" \"}}"}
+404 {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "No Experiment with id=9 exists"}
+
+# code that is null
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"call_source\": null, \"call_signature\": null, \"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\"}}"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "x", "scorer_id": "<id1>", "serialized_scorer": "$sent", "version": 1}
+
+# code that is not text
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"call_source\": 0}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "$custom code is refused"}
+
+# code that is blank
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"name\": \"mine\", \"call_source\": \" \"}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "$custom code is refused"}
+
+# code inside other data
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"a\": [[{\"b\": {\"name\": \"mine\", \"call_source\": \"return 1\"}}]]}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "$custom code is refused"}
+
+# every destination
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"sagemaker_base_url\": null, \"oauth_token_url\": null, \"model_list\": null, \"gigachat_auth_url\": null, \"fallbacks\": null, \"custom_llm_provider\": null, \"base_url\": null, \"aws_sts_endpoint\": null, \"aws_bedrock_runtime_endpoint\": null, \"api_base\": null}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params must not contain 'api_base', 'aws_bedrock_runtime_endpoint', 'aws_sts_endpoint', 'base_url', 'custom_llm_provider', 'fallbacks', 'gigachat_auth_url', 'model_list', 'oauth_token_url', 'sagemaker_base_url': these options choose where the judge's LLM client sends requests. Configure the judge endpoint on the server instead, for example through a gateway endpoint ('gateway:/<name>') or the provider's environment variables."}
+
+# a destination in an ensemble
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"ensemble_scorer_data\": {\"scorers\": [{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\"}}, {\"builtin_scorer_pydantic_data\": {\"inference_params\": {\"base_url\": \"x\"}}}]}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "builtin_scorer_pydantic_data.inference_params must not contain 'base_url': these options choose where the judge's LLM client sends requests. Configure the judge endpoint on the server instead, for example through a gateway endpoint ('gateway:/<name>') or the provider's environment variables."}
+
+# a destination in a judge with memory
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"memory_augmented_judge_data\": {\"base_judge\": {\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"extra\": [{\"api_base\": \"x\"}]}}}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params must not contain 'api_base': these options choose where the judge's LLM client sends requests. Configure the judge endpoint on the server instead, for example through a gateway endpoint ('gateway:/<name>') or the provider's environment variables."}
+
+# a library scorer in an ensemble
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"ensemble_scorer_data\": {\"scorers\": [{\"third_party_scorer_data\": {\"model\": \"openai:/x\", \"kwargs\": {\"a\": [[\"model_list\", []]]}}}]}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "third_party_scorer_data.kwargs must not contain 'model_list': these options choose where the scorer's LLM client sends requests. Configure the judge endpoint on the server instead, for example through a gateway endpoint ('gateway:/<name>') or the provider's environment variables."}
+
+# names of destinations in other places
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"stop\": \"api_base\", \"a\": [[\"x\", \"api_base\"], [\"base_url\", 1, 2]]}}, \"api_base\": \"x\"}"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "x", "scorer_id": "<id1>", "serialized_scorer": "$sent", "version": 2}
+
+# options that are null
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"ensemble_scorer_data\": {\"scorers\": [{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": null}}, {\"third_party_scorer_data\": {\"model\": \"openai:/x\", \"kwargs\": null}}]}}"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "x", "scorer_id": "<id1>", "serialized_scorer": "$sent", "version": 3}
+
+# options that are text
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"third_party_scorer_data\": {\"model\": \"openai:/x\", \"kwargs\": \"api_base\"}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "third_party_scorer_data.kwargs must be a JSON object, got str."}
+
+# options that are false
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": false}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params must be a JSON object, got bool."}
+
+# a region that is not text
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"vertex_location\": 5}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params 'vertex_location' must contain only lowercase letters, digits, and hyphens; got 5"}
+
+# a region with a capital
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"vertex_ai_location\": \"EU\"}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params 'vertex_ai_location' must contain only lowercase letters, digits, and hyphens; got 'EU'"}
+
+# a library scorer, a nested region
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"third_party_scorer_data\": {\"model\": \"openai:/x\", \"kwargs\": {\"a\": [[\"vertex_location\", \"x.y\"]]}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "third_party_scorer_data.kwargs 'vertex_location' must contain only lowercase letters, digits, and hyphens; got 'x.y'"}
+
+# a nested region of a judge
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"a\": {\"vertex_location\": \"x.y\"}}}}"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "x", "scorer_id": "<id1>", "serialized_scorer": "$sent", "version": 4}
+
+# regions that are not set
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"vertex_location\": \"\", \"aws_region_name\": null}}}"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "x", "scorer_id": "<id1>", "serialized_scorer": "$sent", "version": 5}
+
+# a good key
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"vertex_credentials\": {\"type\": \"service_account\", \"private_key\": \"SECRET\", \"token_uri\": \"https://oauth2.googleapis.com/token\", \"auth_uri\": \"https://accounts.google.com/o/oauth2/auth\"}}}}"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "x", "scorer_id": "<id1>", "serialized_scorer": "$sent", "version": 6}
+
+# a good key as text
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"third_party_scorer_data\": {\"model\": \"openai:/x\", \"kwargs\": {\"a\": {\"vertex_ai_credentials\": \"{\\\"type\\\": \\\"service_account\\\", \\\"private_key\\\": \\\"SECRET\\\", \\\"token_uri\\\": \\\"https://oauth2.googleapis.com/token\\\", \\\"auth_uri\\\": \\\"https://accounts.google.com/o/oauth2/auth\\\"}\"}}}}"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "x", "scorer_id": "<id1>", "serialized_scorer": "$sent", "version": 7}
+
+# a path to a key
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"vertex_credentials\": \"/SECRET.json\"}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params 'vertex_credentials' must contain the service account key JSON itself, not a file path"}
+
+# a key of another type
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"vertex_credentials\": {\"type\": \"SECRET\", \"private_key\": \"SECRET\", \"token_uri\": \"https://oauth2.googleapis.com/token\", \"auth_uri\": \"https://accounts.google.com/o/oauth2/auth\"}}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params 'vertex_credentials' must be a service account key: a JSON object with \"type\": \"service_account\""}
+
+# a key for another server
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"vertex_credentials\": {\"type\": \"service_account\", \"private_key\": \"SECRET\", \"token_uri\": \"https://SECRET.example/token\", \"auth_uri\": \"https://accounts.google.com/o/oauth2/auth\"}}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params 'vertex_credentials' field 'token_uri' must be a Google OAuth token endpoint, such as https://oauth2.googleapis.com/token"}
+
+# a key for another path of Google
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"third_party_scorer_data\": {\"model\": \"openai:/x\", \"kwargs\": {\"a\": [[\"vertex_credentials\", {\"type\": \"service_account\", \"private_key\": \"SECRET\", \"token_uri\": \"https://accounts.google.com/SECRET\", \"auth_uri\": \"https://accounts.google.com/o/oauth2/auth\"}]]}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "third_party_scorer_data.kwargs 'vertex_credentials' field 'token_uri' must be a Google OAuth token endpoint, such as https://oauth2.googleapis.com/token"}
+
+# a key with another address
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"vertex_ai_credentials\": \"{\\\"type\\\": \\\"service_account\\\", \\\"private_key\\\": \\\"SECRET\\\", \\\"token_uri\\\": \\\"https://oauth2.googleapis.com/token\\\", \\\"auth_uri\\\": \\\"https://accounts.google.com/o/oauth2/auth\\\", \\\"x_url\\\": \\\"https://accounts.google.com@SECRET.example/\\\"}\"}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "instructions_judge_pydantic_data.inference_params 'vertex_ai_credentials' field 'x_url' must be an https URL on accounts.google.com or *.googleapis.com"}
+
+# no key
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"openai:/x\", \"inference_params\": {\"vertex_credentials\": \"\"}}}"}
+200 {"creation_time": "<time>", "experiment_id": "1", "name": "x", "scorer_id": "<id1>", "serialized_scorer": "$sent", "version": 8}
+
+# a model that is true
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"builtin_scorer_pydantic_data\": {\"model\": true}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Scorer model must be a string, got bool."}
+
+# a model that is a list
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"third_party_scorer_data\": {\"model\": []}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Scorer model must be a string, got list."}
+
+# a blank model in a judge with memory
+POST scorers/register {"experiment_id": "1", "name": "x", "serialized_scorer": "{\"memory_augmented_judge_data\": {\"base_judge\": {\"memory_augmented_judge_data\": {\"base_judge\": {\"instructions_judge_pydantic_data\": {\"instructions\": \"Is {{ outputs }} good?\", \"model\": \"\"}}}}}}"}
+400 {"error_code": "INVALID_PARAMETER_VALUE", "message": "Scorer model cannot be empty or contain only whitespace."}

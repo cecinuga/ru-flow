@@ -10,6 +10,7 @@
 
 use crate::entities::*;
 use crate::error::{MlflowError, Result};
+use std::collections::BTreeMap;
 
 pub const SEARCH_MAX_RESULTS_DEFAULT: usize = 1000;
 pub const SEARCH_MAX_RESULTS_THRESHOLD: usize = 50_000;
@@ -36,6 +37,17 @@ pub struct SearchExperiments {
     pub filter: String,
     pub order_by: Vec<String>,
     pub page_token: Option<String>,
+}
+
+/// Which scorers to list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScorerScope {
+    /// One experiment. An error if it doesn't exist or is deleted.
+    Experiment(String),
+    /// Several experiments, without those that don't exist or are deleted.
+    Experiments(Vec<String>),
+    /// All experiments that aren't deleted.
+    AllActive,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -211,6 +223,74 @@ pub trait TrackingStore: Send + Sync {
     fn get_trace(&self, trace_id: &str) -> Result<Trace>;
     fn link_traces_to_run(&self, _trace_ids: &[String], _run_id: &str) -> Result<()> {
         Err(MlflowError::not_implemented("link_traces_to_run"))
+    }
+
+    // ----- scorers (judges) -----
+    /// Adds a version, and the scorer itself if it is new.
+    fn register_scorer(
+        &self,
+        _experiment_id: &str,
+        _name: &str,
+        _serialized_scorer: &str,
+    ) -> Result<ScorerVersion> {
+        Err(MlflowError::not_implemented("register_scorer"))
+    }
+    /// The latest version of each scorer, by experiment and name.
+    fn list_scorers(&self, _scope: &ScorerScope) -> Result<Vec<ScorerVersion>> {
+        Err(MlflowError::not_implemented("list_scorers"))
+    }
+    /// All versions, the oldest first.
+    fn list_scorer_versions(
+        &self,
+        _experiment_id: &str,
+        _name: &str,
+    ) -> Result<Vec<ScorerVersion>> {
+        Err(MlflowError::not_implemented("list_scorer_versions"))
+    }
+    /// The latest version if `version` is `None`.
+    fn get_scorer(
+        &self,
+        _experiment_id: &str,
+        _name: &str,
+        _version: Option<i64>,
+    ) -> Result<ScorerVersion> {
+        Err(MlflowError::not_implemented("get_scorer"))
+    }
+    /// The whole scorer if `version` is `None`.
+    fn delete_scorer(
+        &self,
+        _experiment_id: &str,
+        _name: &str,
+        _version: Option<i64>,
+    ) -> Result<()> {
+        Err(MlflowError::not_implemented("delete_scorer"))
+    }
+    /// Sets and deletes tags in one step: either all of it happens or nothing.
+    fn update_scorer_tags(
+        &self,
+        _experiment_id: &str,
+        _name: &str,
+        _tags: &BTreeMap<String, String>,
+        _delete_keys: &[String],
+    ) -> Result<()> {
+        Err(MlflowError::not_implemented("update_scorer_tags"))
+    }
+    /// The settings of those scorers that have any.
+    fn get_online_scoring_configs(
+        &self,
+        _scorer_ids: &[String],
+    ) -> Result<Vec<OnlineScoringConfig>> {
+        Err(MlflowError::not_implemented("get_online_scoring_configs"))
+    }
+    /// Replaces the scorer's settings.
+    fn set_online_scoring_config(
+        &self,
+        _experiment_id: &str,
+        _name: &str,
+        _sample_rate: f64,
+        _filter_string: Option<&str>,
+    ) -> Result<OnlineScoringConfig> {
+        Err(MlflowError::not_implemented("set_online_scoring_config"))
     }
 }
 

@@ -5,11 +5,13 @@
 //! * [`error`] – MLflow error codes and HTTP status mapping;
 //! * [`search`] – the filter / order-by / pagination mini-language;
 //! * [`validation`] – MLflow's limits and naming rules;
+//! * [`scorers`] – what is inside a stored scorer, and what MLflow refuses in one;
 //! * [`store`] – the traits every backend (SQLite, REST) implements.
 
 pub mod entities;
 pub mod error;
 pub mod names;
+pub mod scorers;
 pub mod search;
 pub mod store;
 pub mod util;

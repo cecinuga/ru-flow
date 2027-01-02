@@ -294,11 +294,7 @@ fn ensure_charts(app: &mut App) {
 }
 
 pub fn new_run_snippet(app: &App, exp: &str) -> String {
-    let uri = app
-        .served
-        .map(|a| format!("http://{a}"))
-        .unwrap_or_else(|| app.client.tracking_uri.clone());
-    crate::snippets::new_run(&uri, exp)
+    crate::snippets::new_run(&app.address(), exp)
 }
 
 pub fn ui(app: &mut App, ui: &mut Ui, exp: &str) {

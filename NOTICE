@@ -24,16 +24,22 @@ Material taken from MLflow, and what was changed:
   MLflow 3.19.0. Comments added.
 * crates/ruflow-store/tests/fixtures/mlflow_schemas.txt
   The tables, columns, indexes and foreign keys of both versions, for the tests.
+* crates/ruflow-server/tests/fixtures/mlflow_scorers.txt
+  Requests and the answers of MLflow 3.19.0, shortened, for the tests.
 * crates/ruflow-core/src/names.rs
   The word lists for random run names, converted from Python to Rust.
 * crates/ruflow-core/src/validation.rs
   Limits, name rules and error messages, rewritten in Rust.
+* crates/ruflow-core/src/scorers.rs
+  The checks of scorers (custom code, options that choose where requests go,
+  credentials, models) with their lists of keys and their error messages,
+  rewritten in Rust.
 * crates/ruflow-ui/src/theme.rs
   The run color palette and the run color hash, converted from TypeScript to
   Rust. The other colors and the layout are modelled on MLflow's web UI.
 * crates/ruflow-core/src/{error,search}.rs
-  crates/ruflow-server/src/{api,req}.rs
-  crates/ruflow-store/src/sqlite/{logged_models,registry,traces,tracking}.rs
+  crates/ruflow-server/src/{api,req,scorers}.rs
+  crates/ruflow-store/src/sqlite/{logged_models,registry,scorers,traces,tracking}.rs
   Error codes and some error messages, kept word for word so that existing
   clients see the same errors. The code around them was written for ru-flow.
 

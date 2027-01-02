@@ -21,6 +21,7 @@ pub type Handler = fn(&AppState, &Req) -> Result<Value>;
 pub enum M {
     Get,
     Post,
+    Put,
     Patch,
     Delete,
 }
@@ -196,11 +197,11 @@ fn page_json(key: &str, items: Value, next: Option<String>) -> Value {
     Value::Object(m)
 }
 
-fn to(v: impl serde::Serialize) -> Value {
+pub(crate) fn to(v: impl serde::Serialize) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
 
-fn ok() -> Result<Value> {
+pub(crate) fn ok() -> Result<Value> {
     Ok(json!({}))
 }
 

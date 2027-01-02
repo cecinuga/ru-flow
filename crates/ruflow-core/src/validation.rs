@@ -1,10 +1,12 @@
-// Contains material from MLflow 3.18.2, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+// Contains material from MLflow 3.18.2 and 3.19.0, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
 // Changed for ru-flow: see NOTICE at the root of the repository.
 
 //! Input validation with MLflow's limits and messages (`mlflow/utils/validation.py`).
 
 use crate::entities::{Metric, Param, RunTag};
 use crate::error::{MlflowError, Result};
+use crate::scorers::Json;
+use std::collections::BTreeMap;
 
 pub const MAX_PARAMS_TAGS_PER_BATCH: usize = 100;
 pub const MAX_METRICS_PER_BATCH: usize = 1000;
@@ -71,6 +73,13 @@ fn invalid_value(path: &str, value: &str, extra: &str) -> MlflowError {
 
 const BAD_CHARS: &str = "Names may only contain alphanumerics, underscores (_), dashes (-), periods (.), spaces ( ), colon(:) and slashes (/).";
 
+fn bad_path(name: &str) -> String {
+    format!(
+        "Names may be treated as files in certain cases, and must not resolve to other names when treated as such. This name would resolve to '{}'",
+        normpath(name)
+    )
+}
+
 /// Shared rule for metric/param/tag keys.
 pub fn validate_key(kind: &str, name: &str, path: &str) -> Result<()> {
     if name.is_empty() && kind != "tag" {
@@ -84,14 +93,7 @@ pub fn validate_key(kind: &str, name: &str, path: &str) -> Result<()> {
         return Err(invalid_value(path, name, BAD_CHARS));
     }
     if path_not_unique(name) {
-        return Err(invalid_value(
-            path,
-            name,
-            &format!(
-                "Names may be treated as files in certain cases, and must not resolve to other names when treated as such. This name would resolve to '{}'",
-                normpath(name)
-            ),
-        ));
+        return Err(invalid_value(path, name, &bad_path(name)));
     }
     Ok(())
 }
@@ -134,6 +136,35 @@ pub fn validate_registry_tag(t: &RunTag) -> Result<()> {
     validate_key("tag", &t.key, "key")?;
     validate_length("Tag key", MAX_MODEL_REGISTRY_TAG_KEY_LENGTH, &t.key)?;
     validate_length("Tag value", MAX_MODEL_REGISTRY_TAG_VALUE_LENGTH, &t.value)
+}
+
+/// Scorer tags follow the rules for tags of runs, with the newer messages of MLflow 3.19.0.
+pub fn validate_scorer_tags(tags: &BTreeMap<String, String>, delete_keys: &[String]) -> Result<()> {
+    let bad = |key: &str, why: &str| {
+        let key = Json::Str(key.to_string());
+        MlflowError::invalid(format!(
+            "Invalid value {key} for parameter 'key' supplied: {why}"
+        ))
+    };
+    for key in tags.keys().chain(delete_keys) {
+        if !valid_chars(key) {
+            return Err(bad(key, BAD_CHARS));
+        }
+        if path_not_unique(key) {
+            return Err(bad(key, &bad_path(key)));
+        }
+        if key.chars().count() > MAX_ENTITY_KEY_LENGTH {
+            return Err(MlflowError::invalid(format!(
+                "'key' exceeds the maximum length of {MAX_ENTITY_KEY_LENGTH} characters"
+            )));
+        }
+    }
+    if delete_keys.iter().any(|k| tags.contains_key(k)) {
+        return Err(MlflowError::invalid(
+            "A scorer tag cannot be set and deleted in the same update.",
+        ));
+    }
+    Ok(())
 }
 
 pub fn validate_batch(metrics: &[Metric], params: &[Param], tags: &[RunTag]) -> Result<()> {
@@ -210,6 +241,20 @@ pub fn validate_experiment_id(id: &str) -> Result<()> {
             "Invalid experiment ID: '{id}'"
         )))
     }
+}
+
+/// An experiment id as the number that the database stores.
+pub fn parse_experiment_id(id: &str) -> Result<i64> {
+    id.trim().parse().map_err(|_| {
+        MlflowError::invalid(format!(
+            "Invalid experiment ID '{id}'. Experiment ID must be a valid integer."
+        ))
+    })
+}
+
+pub fn parse_experiment_ids(ids: &[String]) -> Result<Vec<i64>> {
+    ids.iter().try_for_each(|id| validate_experiment_id(id))?;
+    ids.iter().map(|id| parse_experiment_id(id)).collect()
 }
 
 pub fn validate_model_name(name: &str) -> Result<()> {
