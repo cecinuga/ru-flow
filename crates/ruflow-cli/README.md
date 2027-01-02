@@ -3,8 +3,11 @@
 An independent, MLflow-compatible experiment tracker written in Rust. Tracking server,
 model registry, traces, a native desktop app and a command line, all in one program.
 
+**Use it** if you train machine learning models, in Python or Rust, and want to record and compare
+the runs on your own machine or server.
+
 ```bash
-cargo install --git https://github.com/cecinuga/ru-flow --locked ruflow
+cargo install ruflow --locked
 ```
 
 ```bash
