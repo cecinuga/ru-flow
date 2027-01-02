@@ -4,6 +4,10 @@ The release workflow publishes the section of a version as its release notes.
 
 ## 0.2.0
 
+ru-flow 0.2 runs on the Mac and works with the databases of MLflow 3.19.0. It also takes
+better care of your data: it no longer writes to a database version that it doesn't know, and
+it uses a safer mode for databases on network drives.
+
 ### Download
 
 | System | File |
@@ -19,13 +23,13 @@ first time. `SHA256SUMS` lets you check what you downloaded.
 
 ### New
 
-- ru-flow for the Mac.
-- Works with the databases of MLflow 3.19.0 as well as 3.18.2, and never converts them. New
-  databases get the schema of 3.19.0. MLflow 3.18.2 can't open those, so if you also use it on
-  the same file, create the database with `--mlflow-schema 3.18.2`.
-- A database of any other MLflow version opens read-only, and the app says what to do.
-  `ruflow server` doesn't start with one.
-- The Rust client is a crate of its own: `cargo add ruflow-client`.
+- **Mac app.** One download for Apple silicon and Intel, for macOS 11 or newer.
+- **MLflow 3.19.0 databases.** They open just like those of 3.18.2, and ru-flow never converts
+  either.
+- **Easier to install on Linux.** ru-flow is now in an apt repository and in the Snap Store. The
+  [README](https://github.com/cecinuga/ru-flow#install) has the commands.
+- **Rust client on crates.io.** `cargo add ruflow-client` lets your own Rust program log runs,
+  without the `ruflow` program.
 
 ### Fixed
 
@@ -33,9 +37,26 @@ first time. `SHA256SUMS` lets you check what you downloaded.
   works from any folder. Before, it could log to a new, empty database without an error.
 - A database on a network drive no longer uses SQLite's WAL mode, which isn't safe there, and
   ru-flow warns about it. For a team, run `ruflow server` on the computer that has the file.
-- In the snap, downloaded artifacts now go to your own downloads folder, also when it has
-  another name, such as `Scaricati`.
+- Downloaded artifacts now go to your real downloads folder, also in the snap and when the
+  folder has another name, such as `Scaricati`.
 - On Linux, the app shows its icon in the dock even if you built it yourself and never installed it.
+
+### Before you update
+
+- **New databases get the schema of MLflow 3.19.0**, and MLflow 3.18.2 can't open those. If you
+  also use 3.18.2 on the same file, create the database with `--mlflow-schema 3.18.2`. Your
+  existing databases stay as they are.
+- **A database of any other MLflow version now opens read-only**, and `ruflow server` doesn't
+  start with one. Version 0.1 only wrote a warning to the log. If your database is older, make a
+  copy of it, then run `mlflow db upgrade` with MLflow 3.19.0.
+
+### Known limits
+
+- The Mac app is tested on macOS 15 and 26, not on 11 to 14. Windows network shares aren't
+  tested yet.
+- Still missing: PostgreSQL and MySQL, S3/GCS/Azure artifact storage, user accounts, and MLflow's
+  GenAI evaluation tools. The [README](https://github.com/cecinuga/ru-flow#what-is-not-ported-yet)
+  has the full list.
 
 ru-flow is not affiliated with the MLflow project, the Linux Foundation or Databricks.
 
