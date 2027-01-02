@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What macOS knows about ru-flow.app. package.sh fills in @VERSION@. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.cecinuga.ruflow</string>
+	<key>CFBundleName</key>
+	<string>ru-flow</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@VERSION@</string>
+	<key>CFBundleExecutable</key>
+	<string>ruflow</string>
+	<key>CFBundleIconFile</key>
+	<string>ruflow.icns</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<!-- The programs are built for the same version: MACOSX_DEPLOYMENT_TARGET in release.yml. -->
+	<key>LSMinimumSystemVersion</key>
+	<string>11.0</string>
+</dict>
+</plist>

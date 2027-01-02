@@ -12,9 +12,9 @@ ruflow ui                    # open ./mlflow.db in the desktop app
 ruflow server --port 5000    # a tracking server for the Python `mlflow` client
 ```
 
-To install it without Rust, get the Windows installer or the `.deb` for Ubuntu and Debian
-from the [latest release](https://github.com/cecinuga/ru-flow/releases/latest). Without the
-desktop app: `cargo install ruflow --locked --no-default-features`.
+To install it without Rust, get the Windows installer, the Mac app or the `.deb` for Ubuntu
+and Debian from the [latest release](https://github.com/cecinuga/ru-flow/releases/latest).
+Without the desktop app: `cargo install ruflow --locked --no-default-features`.
 
 Screenshots, documentation and source: <https://github.com/cecinuga/ru-flow>
 
