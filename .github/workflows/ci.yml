@@ -51,3 +51,6 @@ jobs:
         run: cargo clippy -p ruflow --no-default-features --locked -- -D warnings
       - name: Tests
         run: cargo test --workspace --locked
+      - name: Try databases on a network drive
+        if: runner.os == 'Linux'
+        run: packaging/linux/try-nfs.sh target/debug/ruflow

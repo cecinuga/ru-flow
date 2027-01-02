@@ -113,3 +113,26 @@ pub(super) fn busy_error(path: &Path) -> MlflowError {
     );
     MlflowError::new(TemporarilyUnavailable, message)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Only a power failure would show the difference from outside.
+    #[test]
+    fn every_write_reaches_the_disk_without_wal() {
+        let dir = tempfile::tempdir().unwrap();
+        for (drive, expected) in [
+            (DriveKind::Local, 1),   // NORMAL
+            (DriveKind::Network, 2), // FULL
+            (DriveKind::Unknown, 2),
+        ] {
+            let conn = Connection::open(dir.path().join(format!("{drive:?}.db"))).unwrap();
+            set_mode(&conn, drive).unwrap();
+            let synchronous: i64 = conn
+                .query_row("PRAGMA synchronous", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(synchronous, expected, "{drive:?}");
+        }
+    }
+}
