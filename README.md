@@ -6,31 +6,47 @@
 </h1>
 
 **ru-flow is a training monitoring and experiment tracking system for machine
-learning.** It records the parameters, metrics, files and models that your training
-runs produce, and lets you inspect and compare them in a native desktop app. It is
-written in Rust and runs on your own machine or server. The tracking server, the
-desktop app and the command line come as one program of under 20 MB (twice that on a Mac,
-where the file works on both types of processor), and ru-flow itself needs no Python,
-browser or Node.
+learning that you can use from Python, with the MLflow client, or natively from Rust.**
+It records the parameters, metrics, files and models that your training runs produce, and
+lets you inspect and compare them in a native desktop app. It is written in Rust and runs on
+your own machine or server. The tracking server, the desktop app and the command line come
+as one program of under 20 MB (twice that on a Mac, where the file works on both types of
+processor), and ru-flow itself needs no Python, browser or Node.
 
-* **Record** every run from your training code, with the standard `mlflow` Python
-  client or the Rust client.
+## Python and Rust, one experiment database
+
+> [!IMPORTANT]
+> **Track your experiments from Python with the MLflow client, natively from Rust, or
+> both at once.** The runs land in the same experiments, and you compare them in the same app.
+
+| | **From Python** | **Natively from Rust** |
+|---|---|---|
+| You log with | the official `mlflow` client, unchanged | the [`ruflow-client`](crates/ruflow-client/README.md) crate |
+| Python needed | yes, to run your training code | no |
+| Straight into a local `mlflow.db`, no server | yes | yes |
+| Through a tracking server | `ruflow server` or `mlflow server` | `ruflow server` or `mlflow server` |
+| Example | [Python quick start](#tracking-server-for-your-python-code) | [Rust quick start](#from-rust) |
+
+This works because ru-flow, an independent project, is **MLflow-compatible** on two levels:
+
+* **Same SQLite schema** as MLflow 3.18.2 or 3.19.0, so Python MLflow, the Rust client and
+  ru-flow can all write and read one `mlflow.db` file. A new file that ru-flow or the Rust
+  client creates has the schema of 3.19.0, see
+  [databases and MLflow versions](#databases-and-mlflow-versions).
+* **Same REST API** as `mlflow server` 3.19.0, so the official Python client
+  (`mlflow.start_run()`, `mlflow.log_metric()`, `MlflowClient`, tracing, OTLP
+  export...) works against `ruflow server` unchanged.
+
+Some MLflow features are not available yet, see
+[what is not ported](#what-is-not-ported-yet).
+
+## What you can do
+
+* **Record** every run from your training code.
 * **Inspect** metric curves such as loss and accuracy, the system metrics your client
   logs, saved artifacts and traces.
 * **Compare** runs with parallel coordinates, scatter plots, box plots and diff tables.
 * **Manage** the models worth keeping in a registry with versions, stages and aliases.
-
-ru-flow is an independent, **MLflow-compatible** project:
-
-* **Same REST API** as `mlflow server` 3.19.0, so the official Python client
-  (`mlflow.start_run()`, `mlflow.log_metric()`, `MlflowClient`, tracing, OTLP
-  export...) works against it unchanged.
-* **Same SQLite schema** as MLflow 3.18.2 or 3.19.0, so an `mlflow.db` written by Python
-  MLflow opens in ru-flow and the other way round. See
-  [databases and MLflow versions](#databases-and-mlflow-versions).
-
-Some MLflow features are not available yet, see
-[what is not ported](#what-is-not-ported-yet).
 
 | Runs table | Run charts |
 |---|---|
@@ -199,6 +215,10 @@ with mlflow.start_run():
     mlflow.log_metric("loss", 0.3, step=1)
     mlflow.log_artifact("model.pkl")          # goes through ru-flow's artifact proxy
 ```
+
+On a single computer you can also skip the server: with
+`mlflow.set_tracking_uri("sqlite:///mlflow.db")`, Python writes straight into the file that
+`ruflow ui` opens.
 
 Want the UI and a server for your training scripts at the same time?
 `ruflow ui --serve-port 5000` starts both in one process.
