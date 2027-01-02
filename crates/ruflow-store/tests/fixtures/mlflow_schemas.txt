@@ -1,0 +1,774 @@
+# From MLflow 3.18.2 and 3.19.0, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+# Read from databases that MLflow made. Lines with a "+" are only in 3.19.0.
+#   <table> column <name> <type> [not null] [default <value>] [key <position in the primary key>]
+#   <table> primary key|unique|index <name> [unique] (<columns>)
+#   <table> foreign key (<columns>) to <table> (<columns>) on update <action> on delete <action>
+  alembic_version column version_num VARCHAR(32) not null key 1
+  alembic_version primary key (version_num)
+  assessments column aggregate_value FLOAT
+  assessments column assessment_id VARCHAR(50) not null key 1
+  assessments column assessment_metadata TEXT
+  assessments column assessment_type VARCHAR(20) not null
+  assessments column created_timestamp BIGINT not null
+  assessments column error TEXT
+  assessments column experiment_id INTEGER
+  assessments column is_numeric_value BOOLEAN not null default 0
+  assessments column last_updated_timestamp BIGINT not null
+  assessments column name VARCHAR(250) not null
+  assessments column overrides VARCHAR(50)
+  assessments column rationale TEXT
+  assessments column run_id VARCHAR(32)
+  assessments column source_id VARCHAR(250)
+  assessments column source_type VARCHAR(50) not null
+  assessments column span_id VARCHAR(50)
+  assessments column trace_id VARCHAR(50) not null
+  assessments column trace_timestamp_ms BIGINT
+  assessments column valid BOOLEAN not null
+  assessments column value TEXT not null
+  assessments foreign key (trace_id) to trace_info (request_id) on update no action on delete cascade
+  assessments index idx_assessments_exp_name_valid (experiment_id, name, valid)
+  assessments index idx_assessments_exp_trace_ts (experiment_id, trace_timestamp_ms)
+  assessments index idx_assessments_exp_trace_ts_name (experiment_id, trace_timestamp_ms, name)
+  assessments index index_assessments_assessment_type (assessment_type)
+  assessments index index_assessments_last_updated_timestamp (last_updated_timestamp)
+  assessments index index_assessments_run_id_created_timestamp (run_id, created_timestamp)
+  assessments index index_assessments_trace_id_created_timestamp (trace_id, created_timestamp)
+  assessments primary key (assessment_id)
+  budget_policies column budget_action VARCHAR(32) not null
+  budget_policies column budget_amount FLOAT not null
+  budget_policies column budget_policy_id VARCHAR(36) not null key 1
+  budget_policies column budget_unit VARCHAR(32) not null
+  budget_policies column created_at BIGINT not null
+  budget_policies column created_by VARCHAR(255)
+  budget_policies column duration_unit VARCHAR(32) not null
+  budget_policies column duration_value INTEGER not null
+  budget_policies column last_updated_at BIGINT not null
+  budget_policies column last_updated_by VARCHAR(255)
+  budget_policies column target_scope VARCHAR(32) not null
+  budget_policies column target_value VARCHAR(255)
+  budget_policies column workspace VARCHAR(63) not null default 'default'
+  budget_policies index idx_budget_policies_target_value (target_value)
+  budget_policies index idx_budget_policies_workspace (workspace)
+  budget_policies primary key (budget_policy_id)
+  datasets column dataset_profile TEXT
+  datasets column dataset_schema TEXT
+  datasets column dataset_source TEXT not null
+  datasets column dataset_source_type VARCHAR(36) not null
+  datasets column dataset_uuid VARCHAR(36) not null
+  datasets column digest VARCHAR(36) not null key 3
+  datasets column experiment_id INTEGER not null key 1
+  datasets column name VARCHAR(500) not null key 2
+  datasets foreign key (experiment_id) to experiments (experiment_id) on update no action on delete cascade
+  datasets index index_datasets_dataset_uuid (dataset_uuid)
+  datasets index index_datasets_experiment_id_dataset_source_type (experiment_id, dataset_source_type)
+  datasets primary key (experiment_id, name, digest)
+  endpoint_bindings column created_at BIGINT not null
+  endpoint_bindings column created_by VARCHAR(255)
+  endpoint_bindings column display_name VARCHAR(255)
+  endpoint_bindings column endpoint_id VARCHAR(36) not null key 1
+  endpoint_bindings column last_updated_at BIGINT not null
+  endpoint_bindings column last_updated_by VARCHAR(255)
+  endpoint_bindings column resource_id VARCHAR(255) not null key 3
+  endpoint_bindings column resource_type VARCHAR(50) not null key 2
+  endpoint_bindings foreign key (endpoint_id) to endpoints (endpoint_id) on update no action on delete cascade
+  endpoint_bindings primary key (endpoint_id, resource_type, resource_id)
+  endpoint_model_mappings column created_at BIGINT not null
+  endpoint_model_mappings column created_by VARCHAR(255)
+  endpoint_model_mappings column endpoint_id VARCHAR(36) not null
+  endpoint_model_mappings column fallback_order INTEGER
+  endpoint_model_mappings column linkage_type VARCHAR(64) not null default 'PRIMARY'
+  endpoint_model_mappings column mapping_id VARCHAR(36) not null key 1
+  endpoint_model_mappings column model_definition_id VARCHAR(36) not null
+  endpoint_model_mappings column weight FLOAT not null
+  endpoint_model_mappings foreign key (endpoint_id) to endpoints (endpoint_id) on update no action on delete cascade
+  endpoint_model_mappings foreign key (model_definition_id) to model_definitions (model_definition_id) on update no action on delete no action
+  endpoint_model_mappings index index_endpoint_model_mappings_endpoint_id (endpoint_id)
+  endpoint_model_mappings index index_endpoint_model_mappings_model_definition_id (model_definition_id)
+  endpoint_model_mappings index unique_endpoint_model_linkage_mapping unique (endpoint_id, model_definition_id, linkage_type)
+  endpoint_model_mappings primary key (mapping_id)
+  endpoint_tags column endpoint_id VARCHAR(36) not null key 2
+  endpoint_tags column key VARCHAR(250) not null key 1
+  endpoint_tags column value VARCHAR(5000)
+  endpoint_tags foreign key (endpoint_id) to endpoints (endpoint_id) on update no action on delete cascade
+  endpoint_tags index index_endpoint_tags_endpoint_id (endpoint_id)
+  endpoint_tags primary key (key, endpoint_id)
+  endpoints column created_at BIGINT not null
+  endpoints column created_by VARCHAR(255)
+  endpoints column endpoint_id VARCHAR(36) not null key 1
++ endpoints column exclude_content BOOLEAN not null default '0'
+  endpoints column experiment_id INTEGER
+  endpoints column fallback_config_json TEXT
+  endpoints column last_updated_at BIGINT not null
+  endpoints column last_updated_by VARCHAR(255)
+  endpoints column name VARCHAR(255)
+  endpoints column routing_strategy VARCHAR(64)
+  endpoints column usage_tracking BOOLEAN not null default '0'
+  endpoints column workspace VARCHAR(63) not null default 'default'
+  endpoints foreign key (experiment_id) to experiments (experiment_id) on update no action on delete set null
+  endpoints index idx_endpoints_workspace (workspace)
+  endpoints primary key (endpoint_id)
+  endpoints unique (workspace, name)
+  entity_associations column association_id VARCHAR(36) not null
+  entity_associations column created_time BIGINT
+  entity_associations column destination_id VARCHAR(36) not null key 4
+  entity_associations column destination_type VARCHAR(36) not null key 3
+  entity_associations column source_id VARCHAR(36) not null key 2
+  entity_associations column source_type VARCHAR(36) not null key 1
+  entity_associations index index_entity_associations_association_id (association_id)
+  entity_associations index index_entity_associations_reverse_lookup (destination_type, destination_id, source_type, source_id)
+  entity_associations primary key (source_type, source_id, destination_type, destination_id)
+  evaluation_dataset_records column created_by VARCHAR(255)
+  evaluation_dataset_records column created_time BIGINT
+  evaluation_dataset_records column dataset_id VARCHAR(36) not null
+  evaluation_dataset_records column dataset_record_id VARCHAR(36) not null key 1
+  evaluation_dataset_records column expectations JSON
+  evaluation_dataset_records column input_hash VARCHAR(64) not null
+  evaluation_dataset_records column inputs JSON not null
+  evaluation_dataset_records column last_update_time BIGINT
+  evaluation_dataset_records column last_updated_by VARCHAR(255)
+  evaluation_dataset_records column outputs JSON
+  evaluation_dataset_records column source JSON
+  evaluation_dataset_records column source_id VARCHAR(36)
+  evaluation_dataset_records column source_type VARCHAR(255)
+  evaluation_dataset_records column tags JSON
+  evaluation_dataset_records foreign key (dataset_id) to evaluation_datasets (dataset_id) on update no action on delete cascade
+  evaluation_dataset_records index index_evaluation_dataset_records_dataset_id (dataset_id)
+  evaluation_dataset_records primary key (dataset_record_id)
+  evaluation_dataset_records unique (dataset_id, input_hash)
+  evaluation_dataset_tags column dataset_id VARCHAR(36) not null key 1
+  evaluation_dataset_tags column key VARCHAR(255) not null key 2
+  evaluation_dataset_tags column value VARCHAR(5000)
+  evaluation_dataset_tags foreign key (dataset_id) to evaluation_datasets (dataset_id) on update no action on delete cascade
+  evaluation_dataset_tags index index_evaluation_dataset_tags_dataset_id (dataset_id)
+  evaluation_dataset_tags primary key (dataset_id, key)
+  evaluation_datasets column created_by VARCHAR(255)
+  evaluation_datasets column created_time BIGINT
+  evaluation_datasets column dataset_id VARCHAR(36) not null key 1
+  evaluation_datasets column digest VARCHAR(64)
+  evaluation_datasets column last_update_time BIGINT
+  evaluation_datasets column last_updated_by VARCHAR(255)
+  evaluation_datasets column name VARCHAR(255) not null
+  evaluation_datasets column profile TEXT
+  evaluation_datasets column schema TEXT
+  evaluation_datasets column workspace VARCHAR(63) not null default 'default'
+  evaluation_datasets index idx_evaluation_datasets_workspace (workspace)
+  evaluation_datasets index index_evaluation_datasets_created_time (created_time)
+  evaluation_datasets index index_evaluation_datasets_name (name)
+  evaluation_datasets primary key (dataset_id)
+  experiment_tags column experiment_id INTEGER not null key 2
+  experiment_tags column key VARCHAR(250) not null key 1
+  experiment_tags column value TEXT
+  experiment_tags foreign key (experiment_id) to experiments (experiment_id) on update no action on delete no action
+  experiment_tags primary key (key, experiment_id)
+  experiments column artifact_location VARCHAR(256)
+  experiments column creation_time BIGINT
+  experiments column experiment_id INTEGER not null key 1
+  experiments column last_update_time BIGINT
+  experiments column lifecycle_stage VARCHAR(32)
+  experiments column name VARCHAR(256) not null
+  experiments column workspace VARCHAR(63) not null default 'default'
+  experiments index idx_experiments_workspace (workspace)
+  experiments index idx_experiments_workspace_creation_time (workspace, creation_time)
+  experiments unique (workspace, name)
+  guardrail_configs column created_at BIGINT not null
+  guardrail_configs column created_by VARCHAR(255)
+  guardrail_configs column endpoint_id VARCHAR(36) not null key 1
+  guardrail_configs column execution_order INTEGER
+  guardrail_configs column guardrail_id VARCHAR(36) not null key 2
+  guardrail_configs column workspace VARCHAR(63) not null default 'default'
+  guardrail_configs foreign key (endpoint_id) to endpoints (endpoint_id) on update no action on delete cascade
+  guardrail_configs foreign key (guardrail_id) to guardrails (guardrail_id) on update no action on delete cascade
+  guardrail_configs index idx_guardrail_configs_endpoint_id (endpoint_id)
+  guardrail_configs index idx_guardrail_configs_guardrail_id (guardrail_id)
+  guardrail_configs primary key (endpoint_id, guardrail_id)
+  guardrails column action VARCHAR(32) not null
+  guardrails column action_endpoint_id VARCHAR(36)
+  guardrails column created_at BIGINT not null
+  guardrails column created_by VARCHAR(255)
+  guardrails column guardrail_id VARCHAR(36) not null key 1
+  guardrails column last_updated_at BIGINT not null
+  guardrails column last_updated_by VARCHAR(255)
+  guardrails column name VARCHAR(255) not null
+  guardrails column scorer_id VARCHAR(36) not null
+  guardrails column scorer_version INTEGER not null
+  guardrails column stage VARCHAR(32) not null
+  guardrails column workspace VARCHAR(63) not null default 'default'
+  guardrails foreign key (action_endpoint_id) to endpoints (endpoint_id) on update no action on delete set null
+  guardrails foreign key (scorer_id, scorer_version) to scorer_versions (scorer_id, scorer_version) on update no action on delete no action
+  guardrails index idx_guardrails_scorer (scorer_id, scorer_version)
+  guardrails index idx_guardrails_workspace (workspace)
+  guardrails primary key (guardrail_id)
+  input_tags column input_uuid VARCHAR(36) not null key 1
+  input_tags column name VARCHAR(255) not null key 2
+  input_tags column value VARCHAR(500) not null
+  input_tags primary key (input_uuid, name)
+  inputs column destination_id VARCHAR(36) not null key 4
+  inputs column destination_type VARCHAR(36) not null key 3
+  inputs column input_uuid VARCHAR(36) not null
+  inputs column source_id VARCHAR(36) not null key 2
+  inputs column source_type VARCHAR(36) not null key 1
+  inputs column step BIGINT not null default '0'
+  inputs index index_inputs_destination_type_destination_id_source_type (destination_type, destination_id, source_type)
+  inputs index index_inputs_input_uuid (input_uuid)
+  inputs primary key (source_type, source_id, destination_type, destination_id)
+  issue_categories column category TEXT not null
+  issue_categories column category_hash VARCHAR(64) not null key 2
+  issue_categories column issue_id VARCHAR(36) not null key 1
+  issue_categories foreign key (issue_id) to issues (issue_id) on update no action on delete cascade
+  issue_categories index index_issue_categories_hash (category_hash)
+  issue_categories primary key (issue_id, category_hash)
+  issues column categories TEXT
+  issues column created_by VARCHAR(255)
+  issues column created_timestamp BIGINT not null
+  issues column description TEXT not null
+  issues column experiment_id INTEGER not null
+  issues column issue_id VARCHAR(36) not null key 1
+  issues column last_seen_timestamp BIGINT
+  issues column last_updated_by VARCHAR(255)
+  issues column last_updated_timestamp BIGINT not null
+  issues column metadata TEXT
+  issues column name VARCHAR(250) not null
+  issues column root_causes TEXT
+  issues column severity VARCHAR(50)
+  issues column source_run_id VARCHAR(32)
+  issues column status VARCHAR(50) not null
+  issues foreign key (experiment_id) to experiments (experiment_id) on update no action on delete cascade
+  issues foreign key (source_run_id) to runs (run_uuid) on update no action on delete set null
+  issues index index_issues_experiment_id (experiment_id)
+  issues index index_issues_experiment_last_seen (experiment_id, last_seen_timestamp)
+  issues index index_issues_experiment_updated (experiment_id, last_updated_timestamp)
+  issues index index_issues_source_run_id (source_run_id)
+  issues index index_issues_status (status)
+  issues primary key (issue_id)
+  job_locks column acquired_at BIGINT not null
+  job_locks column job_id VARCHAR(36) not null
+  job_locks column lock_key VARCHAR(255) not null key 1
+  job_locks foreign key (job_id) to jobs (id) on update no action on delete cascade
+  job_locks index index_job_locks_job_id (job_id)
+  job_locks primary key (lock_key)
+  jobs column creation_time BIGINT not null
+  jobs column creator VARCHAR(255)
+  jobs column executor_backend VARCHAR(255)
+  jobs column id VARCHAR(36) not null key 1
+  jobs column job_name VARCHAR(500) not null
+  jobs column last_update_time BIGINT not null
+  jobs column lease_expires_at BIGINT
+  jobs column next_attempt_at BIGINT
+  jobs column params TEXT not null
+  jobs column progress JSON
+  jobs column progress_updated_at BIGINT
+  jobs column result TEXT
+  jobs column retry_count INTEGER not null
+  jobs column scoped_permissions JSON
+  jobs column status INTEGER not null
+  jobs column status_details JSON
+  jobs column status_message TEXT
+  jobs column timeout FLOAT
+  jobs column token_hash VARCHAR(64)
+  jobs column workspace VARCHAR(63) not null default 'default'
+  jobs index index_jobs_name_status_creation_time (job_name, workspace, status, creation_time)
+  jobs index index_jobs_status_lease_expires_at (status, lease_expires_at)
+  jobs primary key (id)
+  label_schemas column created_by VARCHAR(255)
+  label_schemas column created_time BIGINT not null
+  label_schemas column enable_comment BOOLEAN not null default '0'
+  label_schemas column experiment_id INTEGER not null
+  label_schemas column input_config TEXT not null
+  label_schemas column input_type VARCHAR(32) not null
+  label_schemas column instruction TEXT
+  label_schemas column is_default BOOLEAN not null default 0
+  label_schemas column last_update_time BIGINT not null
+  label_schemas column name VARCHAR(250) not null
+  label_schemas column schema_id VARCHAR(36) not null key 1
+  label_schemas column type VARCHAR(16) not null
+  label_schemas foreign key (experiment_id) to experiments (experiment_id) on update no action on delete cascade
+  label_schemas index index_label_schemas_experiment_id (experiment_id)
+  label_schemas primary key (schema_id)
+  label_schemas unique (experiment_id, name)
+  latest_metrics column is_nan BOOLEAN not null
+  latest_metrics column key VARCHAR(250) not null key 1
+  latest_metrics column run_uuid VARCHAR(32) not null key 2
+  latest_metrics column step BIGINT not null
+  latest_metrics column timestamp BIGINT
+  latest_metrics column value FLOAT not null
+  latest_metrics foreign key (run_uuid) to runs (run_uuid) on update no action on delete no action
+  latest_metrics index index_latest_metrics_run_uuid (run_uuid)
+  latest_metrics primary key (key, run_uuid)
+  logged_model_metrics column dataset_digest VARCHAR(36)
+  logged_model_metrics column dataset_name VARCHAR(500)
+  logged_model_metrics column dataset_uuid VARCHAR(36)
+  logged_model_metrics column experiment_id INTEGER not null
+  logged_model_metrics column metric_name VARCHAR(500) not null key 2
+  logged_model_metrics column metric_step BIGINT not null key 4
+  logged_model_metrics column metric_timestamp_ms BIGINT not null key 3
+  logged_model_metrics column metric_value FLOAT
+  logged_model_metrics column model_id VARCHAR(36) not null key 1
+  logged_model_metrics column run_id VARCHAR(32) not null key 5
+  logged_model_metrics foreign key (experiment_id) to experiments (experiment_id) on update no action on delete no action
+  logged_model_metrics foreign key (model_id) to logged_models (model_id) on update no action on delete cascade
+  logged_model_metrics foreign key (run_id) to runs (run_uuid) on update no action on delete cascade
+  logged_model_metrics index index_logged_model_metrics_model_id (model_id)
+  logged_model_metrics primary key (model_id, metric_name, metric_timestamp_ms, metric_step, run_id)
+  logged_model_params column experiment_id INTEGER not null
+  logged_model_params column model_id VARCHAR(36) not null key 1
+  logged_model_params column param_key VARCHAR(255) not null key 2
+  logged_model_params column param_value TEXT not null
+  logged_model_params foreign key (experiment_id) to experiments (experiment_id) on update no action on delete no action
+  logged_model_params foreign key (model_id) to logged_models (model_id) on update no action on delete cascade
+  logged_model_params primary key (model_id, param_key)
+  logged_model_tags column experiment_id INTEGER not null
+  logged_model_tags column model_id VARCHAR(36) not null key 1
+  logged_model_tags column tag_key VARCHAR(255) not null key 2
+  logged_model_tags column tag_value TEXT not null
+  logged_model_tags foreign key (experiment_id) to experiments (experiment_id) on update no action on delete no action
+  logged_model_tags foreign key (model_id) to logged_models (model_id) on update no action on delete cascade
+  logged_model_tags primary key (model_id, tag_key)
+  logged_models column artifact_location VARCHAR(1000) not null
+  logged_models column creation_timestamp_ms BIGINT not null
+  logged_models column experiment_id INTEGER not null
+  logged_models column last_updated_timestamp_ms BIGINT not null
+  logged_models column lifecycle_stage VARCHAR(32)
+  logged_models column model_id VARCHAR(36) not null key 1
+  logged_models column model_type VARCHAR(500)
+  logged_models column name VARCHAR(500) not null
+  logged_models column source_run_id VARCHAR(32)
+  logged_models column status INTEGER not null
+  logged_models column status_message VARCHAR(1000)
+  logged_models foreign key (experiment_id) to experiments (experiment_id) on update no action on delete cascade
+  logged_models primary key (model_id)
+  mcp_access_endpoints column created_at BIGINT not null
+  mcp_access_endpoints column created_by VARCHAR(256)
+  mcp_access_endpoints column id VARCHAR(36) not null key 1
+  mcp_access_endpoints column last_updated_at BIGINT not null
+  mcp_access_endpoints column last_updated_by VARCHAR(256)
+  mcp_access_endpoints column server_alias VARCHAR(256)
+  mcp_access_endpoints column server_name VARCHAR(256) not null
+  mcp_access_endpoints column server_version VARCHAR(128)
+  mcp_access_endpoints column transport_type VARCHAR(32) not null default 'streamable-http'
+  mcp_access_endpoints column url VARCHAR(2048) not null
+  mcp_access_endpoints column workspace VARCHAR(63) not null default 'default'
+  mcp_access_endpoints foreign key (workspace, server_name) to mcp_servers (workspace, name) on update cascade on delete cascade
+  mcp_access_endpoints index ix_mcp_access_endpoints_alias (workspace, server_name, server_alias)
+  mcp_access_endpoints index ix_mcp_access_endpoints_server_name (workspace, server_name)
+  mcp_access_endpoints index ix_mcp_access_endpoints_version (workspace, server_name, server_version)
+  mcp_access_endpoints primary key (id)
+  mcp_server_aliases column alias VARCHAR(256) not null key 3
+  mcp_server_aliases column name VARCHAR(256) not null key 2
+  mcp_server_aliases column version VARCHAR(128) not null
+  mcp_server_aliases column workspace VARCHAR(63) not null default 'default' key 1
+  mcp_server_aliases foreign key (workspace, name) to mcp_servers (workspace, name) on update cascade on delete cascade
+  mcp_server_aliases primary key (workspace, name, alias)
+  mcp_server_tags column key VARCHAR(250) not null key 3
+  mcp_server_tags column name VARCHAR(256) not null key 2
+  mcp_server_tags column value VARCHAR(5000)
+  mcp_server_tags column workspace VARCHAR(63) not null default 'default' key 1
+  mcp_server_tags foreign key (workspace, name) to mcp_servers (workspace, name) on update cascade on delete cascade
+  mcp_server_tags primary key (workspace, name, key)
+  mcp_server_version_tags column key VARCHAR(250) not null key 4
+  mcp_server_version_tags column name VARCHAR(256) not null key 2
+  mcp_server_version_tags column value VARCHAR(5000)
+  mcp_server_version_tags column version VARCHAR(128) not null key 3
+  mcp_server_version_tags column workspace VARCHAR(63) not null default 'default' key 1
+  mcp_server_version_tags foreign key (workspace, name, version) to mcp_server_versions (workspace, name, version) on update cascade on delete cascade
+  mcp_server_version_tags primary key (workspace, name, version, key)
+  mcp_server_versions column connect_options JSON
+  mcp_server_versions column created_at BIGINT not null
+  mcp_server_versions column created_by VARCHAR(256)
+  mcp_server_versions column last_updated_at BIGINT not null
+  mcp_server_versions column last_updated_by VARCHAR(256)
+  mcp_server_versions column name VARCHAR(256) not null key 2
+  mcp_server_versions column server_json JSON not null
+  mcp_server_versions column source VARCHAR(512)
+  mcp_server_versions column status VARCHAR(20) not null default 'draft'
+  mcp_server_versions column tools JSON
+  mcp_server_versions column version VARCHAR(128) not null key 3
+  mcp_server_versions column version_major INTEGER not null
+  mcp_server_versions column version_minor INTEGER not null
+  mcp_server_versions column version_patch INTEGER not null
+  mcp_server_versions column version_prerelease_sort_key VARCHAR(512) not null
+  mcp_server_versions column workspace VARCHAR(63) not null default 'default' key 1
+  mcp_server_versions foreign key (workspace, name) to mcp_servers (workspace, name) on update cascade on delete cascade
+  mcp_server_versions index idx_mcp_server_versions_latest (workspace, name, status, version_major desc, version_minor desc, version_patch desc)
+  mcp_server_versions primary key (workspace, name, version)
+  mcp_servers column created_at BIGINT not null
+  mcp_servers column created_by VARCHAR(256)
+  mcp_servers column description TEXT
+  mcp_servers column display_name VARCHAR(256)
+  mcp_servers column icons JSON
+  mcp_servers column last_updated_at BIGINT not null
+  mcp_servers column last_updated_by VARCHAR(256)
+  mcp_servers column name VARCHAR(256) not null key 2
+  mcp_servers column workspace VARCHAR(63) not null default 'default' key 1
+  mcp_servers primary key (workspace, name)
+  metrics column is_nan BOOLEAN not null default '0' key 6
+  metrics column key VARCHAR(250) not null key 1
+  metrics column run_uuid VARCHAR(32) not null key 4
+  metrics column step BIGINT not null default '0' key 3
+  metrics column timestamp BIGINT not null key 2
+  metrics column value FLOAT not null key 5
+  metrics foreign key (run_uuid) to runs (run_uuid) on update no action on delete no action
+  metrics index index_metrics_run_uuid (run_uuid)
+  metrics index index_metrics_run_uuid_key_step (run_uuid, key, step)
+  metrics primary key (key, timestamp, step, run_uuid, value, is_nan)
+  model_definitions column created_at BIGINT not null
+  model_definitions column created_by VARCHAR(255)
+  model_definitions column last_updated_at BIGINT not null
+  model_definitions column last_updated_by VARCHAR(255)
+  model_definitions column model_definition_id VARCHAR(36) not null key 1
+  model_definitions column model_name VARCHAR(256) not null
+  model_definitions column name VARCHAR(255) not null
+  model_definitions column provider VARCHAR(64) not null
+  model_definitions column secret_id VARCHAR(36)
+  model_definitions column workspace VARCHAR(63) not null default 'default'
+  model_definitions foreign key (secret_id) to secrets (secret_id) on update no action on delete set null
+  model_definitions index idx_model_definitions_workspace (workspace)
+  model_definitions index index_model_definitions_provider (provider)
+  model_definitions index index_model_definitions_secret_id (secret_id)
+  model_definitions primary key (model_definition_id)
+  model_definitions unique (workspace, name)
+  model_version_tags column key VARCHAR(250) not null key 2
+  model_version_tags column name VARCHAR(256) not null key 3
+  model_version_tags column value TEXT
+  model_version_tags column version INTEGER not null key 4
+  model_version_tags column workspace VARCHAR(63) not null default 'default' key 1
+  model_version_tags foreign key (workspace, name, version) to model_versions (workspace, name, version) on update cascade on delete no action
+  model_version_tags index idx_model_version_tags_workspace_name_version (workspace, name, version)
+  model_version_tags primary key (workspace, key, name, version)
+  model_versions column creation_time BIGINT
+  model_versions column current_stage VARCHAR(20)
+  model_versions column description VARCHAR(5000)
+  model_versions column last_updated_time BIGINT
+  model_versions column name VARCHAR(256) not null key 2
+  model_versions column run_id VARCHAR(32)
+  model_versions column run_link VARCHAR(500)
+  model_versions column source VARCHAR(500)
+  model_versions column status VARCHAR(20)
+  model_versions column status_message VARCHAR(500)
+  model_versions column storage_location VARCHAR(500)
+  model_versions column user_id VARCHAR(256)
+  model_versions column version INTEGER not null key 3
+  model_versions column workspace VARCHAR(63) not null default 'default' key 1
+  model_versions foreign key (workspace, name) to registered_models (workspace, name) on update cascade on delete no action
+  model_versions primary key (workspace, name, version)
+  online_scoring_configs column experiment_id INTEGER not null
+  online_scoring_configs column filter_string TEXT
+  online_scoring_configs column online_scoring_config_id VARCHAR(36) not null key 1
+  online_scoring_configs column sample_rate FLOAT not null
+  online_scoring_configs column scorer_id VARCHAR(36) not null
+  online_scoring_configs foreign key (experiment_id) to experiments (experiment_id) on update no action on delete no action
+  online_scoring_configs foreign key (scorer_id) to scorers (scorer_id) on update no action on delete cascade
+  online_scoring_configs primary key (online_scoring_config_id)
+  params column key VARCHAR(250) not null key 1
+  params column run_uuid VARCHAR(32) not null key 2
+  params column value VARCHAR(8000) not null
+  params foreign key (run_uuid) to runs (run_uuid) on update no action on delete no action
+  params index index_params_run_uuid (run_uuid)
+  params primary key (key, run_uuid)
+  registered_model_aliases column alias VARCHAR(256) not null key 3
+  registered_model_aliases column name VARCHAR(256) not null key 2
+  registered_model_aliases column version INTEGER not null
+  registered_model_aliases column workspace VARCHAR(63) not null default 'default' key 1
+  registered_model_aliases foreign key (workspace, name) to registered_models (workspace, name) on update cascade on delete cascade
+  registered_model_aliases primary key (workspace, name, alias)
+  registered_model_tags column key VARCHAR(250) not null key 2
+  registered_model_tags column name VARCHAR(256) not null key 3
+  registered_model_tags column value VARCHAR(5000)
+  registered_model_tags column workspace VARCHAR(63) not null default 'default' key 1
+  registered_model_tags foreign key (workspace, name) to registered_models (workspace, name) on update cascade on delete no action
+  registered_model_tags index idx_registered_model_tags_workspace_name (workspace, name)
+  registered_model_tags primary key (workspace, key, name)
+  registered_models column creation_time BIGINT
+  registered_models column description VARCHAR(5000)
+  registered_models column last_updated_time BIGINT
+  registered_models column name VARCHAR(256) not null key 2
+  registered_models column workspace VARCHAR(63) not null default 'default' key 1
+  registered_models index idx_registered_models_workspace (workspace)
+  registered_models primary key (workspace, name)
+  review_queue_items column completed_by VARCHAR(250)
+  review_queue_items column completed_time_ms BIGINT
+  review_queue_items column creation_time_ms BIGINT not null
+  review_queue_items column item_id VARCHAR(50) not null key 2
+  review_queue_items column item_type VARCHAR(16) not null
+  review_queue_items column last_update_time_ms BIGINT not null
+  review_queue_items column queue_id VARCHAR(36) not null key 1
+  review_queue_items column status VARCHAR(16) not null
+  review_queue_items foreign key (queue_id) to review_queues (queue_id) on update no action on delete cascade
+  review_queue_items index index_review_queue_items_item_id (item_id)
+  review_queue_items index index_review_queue_items_queue_id_status (queue_id, status)
+  review_queue_items primary key (queue_id, item_id)
+  review_queue_label_schemas column queue_id VARCHAR(36) not null key 1
+  review_queue_label_schemas column schema_id VARCHAR(36) not null key 2
+  review_queue_label_schemas foreign key (queue_id) to review_queues (queue_id) on update no action on delete cascade
+  review_queue_label_schemas index index_review_queue_label_schemas_schema_id (schema_id)
+  review_queue_label_schemas primary key (queue_id, schema_id)
+  review_queue_users column queue_id VARCHAR(36) not null key 1
+  review_queue_users column user_id VARCHAR(250) not null key 2
+  review_queue_users foreign key (queue_id) to review_queues (queue_id) on update no action on delete cascade
+  review_queue_users index index_review_queue_users_user_id (user_id)
+  review_queue_users primary key (queue_id, user_id)
+  review_queues column created_by VARCHAR(255)
+  review_queues column creation_time_ms BIGINT not null
+  review_queues column experiment_id INTEGER not null
+  review_queues column last_update_time_ms BIGINT not null
+  review_queues column name VARCHAR(250) not null
+  review_queues column name_key VARCHAR(250) not null
+  review_queues column queue_id VARCHAR(36) not null key 1
+  review_queues column queue_type VARCHAR(16) not null
+  review_queues foreign key (experiment_id) to experiments (experiment_id) on update no action on delete cascade
+  review_queues index index_review_queues_experiment_id (experiment_id)
+  review_queues primary key (queue_id)
+  review_queues unique (experiment_id, name_key)
+  runs column artifact_uri VARCHAR(200)
+  runs column deleted_time BIGINT
+  runs column end_time BIGINT
+  runs column entry_point_name VARCHAR(50)
+  runs column experiment_id INTEGER
+  runs column lifecycle_stage VARCHAR(20)
+  runs column name VARCHAR(250)
+  runs column run_uuid VARCHAR(32) not null key 1
+  runs column source_name VARCHAR(500)
+  runs column source_type VARCHAR(20)
+  runs column source_version VARCHAR(50)
+  runs column start_time BIGINT
+  runs column status VARCHAR(9)
+  runs column user_id VARCHAR(256)
+  runs foreign key (experiment_id) to experiments (experiment_id) on update no action on delete no action
+  runs primary key (run_uuid)
+  scheduler_leases column acquired_at BIGINT not null
+  scheduler_leases column lease_key VARCHAR(255) not null key 1
+  scheduler_leases column ttl_seconds INTEGER not null
+  scheduler_leases primary key (lease_key)
++ scorer_tags column key VARCHAR(250) not null key 2
++ scorer_tags column scorer_id VARCHAR(36) not null key 1
++ scorer_tags column value TEXT not null
++ scorer_tags foreign key (scorer_id) to scorers (scorer_id) on update no action on delete cascade
++ scorer_tags primary key (scorer_id, key)
+  scorer_versions column creation_time BIGINT
+  scorer_versions column scorer_id VARCHAR(36) not null key 1
+  scorer_versions column scorer_version INTEGER not null key 2
+  scorer_versions column serialized_scorer TEXT not null
+  scorer_versions foreign key (scorer_id) to scorers (scorer_id) on update no action on delete cascade
+  scorer_versions index index_scorer_versions_scorer_id (scorer_id)
+  scorer_versions primary key (scorer_id, scorer_version)
+  scorers column experiment_id INTEGER not null
+  scorers column scorer_id VARCHAR(36) not null key 1
+  scorers column scorer_name VARCHAR(256) not null
+  scorers foreign key (experiment_id) to experiments (experiment_id) on update no action on delete cascade
+  scorers index index_scorers_experiment_id_scorer_name unique (experiment_id, scorer_name)
+  scorers primary key (scorer_id)
+  secrets column auth_config TEXT
+  secrets column created_at BIGINT not null
+  secrets column created_by VARCHAR(255)
+  secrets column description TEXT
+  secrets column encrypted_value BLOB not null
+  secrets column kek_version INTEGER not null
+  secrets column last_updated_at BIGINT not null
+  secrets column last_updated_by VARCHAR(255)
+  secrets column masked_value VARCHAR(500) not null
+  secrets column provider VARCHAR(64)
+  secrets column secret_id VARCHAR(36) not null key 1
+  secrets column secret_name VARCHAR(255) not null
+  secrets column workspace VARCHAR(63) not null default 'default'
+  secrets column wrapped_dek BLOB not null
+  secrets index idx_secrets_workspace (workspace)
+  secrets primary key (secret_id)
+  secrets unique (workspace, secret_name)
+  skill_aliases column alias VARCHAR(256) not null key 4
+  skill_aliases column name VARCHAR(128) not null key 3
+  skill_aliases column organization VARCHAR(64) not null default '' key 2
+  skill_aliases column version INTEGER not null
+  skill_aliases column workspace VARCHAR(63) not null default 'default' key 1
+  skill_aliases foreign key (workspace, organization, name) to skills (workspace, organization, name) on update cascade on delete cascade
+  skill_aliases primary key (workspace, organization, name, alias)
+  skill_tags column key VARCHAR(250) not null key 4
+  skill_tags column name VARCHAR(128) not null key 3
+  skill_tags column organization VARCHAR(64) not null default '' key 2
+  skill_tags column value TEXT
+  skill_tags column workspace VARCHAR(63) not null default 'default' key 1
+  skill_tags foreign key (workspace, organization, name) to skills (workspace, organization, name) on update cascade on delete cascade
+  skill_tags primary key (workspace, organization, name, key)
+  skill_version_tags column key VARCHAR(250) not null key 5
+  skill_version_tags column name VARCHAR(128) not null key 3
+  skill_version_tags column organization VARCHAR(64) not null default '' key 2
+  skill_version_tags column value TEXT
+  skill_version_tags column version INTEGER not null key 4
+  skill_version_tags column workspace VARCHAR(63) not null default 'default' key 1
+  skill_version_tags foreign key (workspace, organization, name, version) to skill_versions (workspace, organization, name, version) on update cascade on delete cascade
+  skill_version_tags primary key (workspace, organization, name, version, key)
+  skill_versions column created_at BIGINT not null
+  skill_versions column created_by VARCHAR(256)
+  skill_versions column digest VARCHAR(64)
+  skill_versions column last_updated_at BIGINT not null
+  skill_versions column last_updated_by VARCHAR(256)
+  skill_versions column name VARCHAR(128) not null key 3
+  skill_versions column organization VARCHAR(64) not null default '' key 2
+  skill_versions column ref VARCHAR(2048)
+  skill_versions column source VARCHAR(2048)
+  skill_versions column source_type VARCHAR(20)
+  skill_versions column status VARCHAR(20) not null default 'active'
+  skill_versions column subpath VARCHAR(2048)
+  skill_versions column version INTEGER not null key 4
+  skill_versions column workspace VARCHAR(63) not null default 'default' key 1
+  skill_versions foreign key (workspace, organization, name) to skills (workspace, organization, name) on update cascade on delete cascade
+  skill_versions index ix_skill_versions_digest (workspace, organization, name, digest)
+  skill_versions index ix_skill_versions_latest_lookup (workspace, organization, name, status, version)
+  skill_versions primary key (workspace, organization, name, version)
+  skills column created_at BIGINT not null
+  skills column created_by VARCHAR(256)
+  skills column description TEXT
+  skills column icons JSON
+  skills column last_updated_at BIGINT not null
+  skills column last_updated_by VARCHAR(256)
+  skills column name VARCHAR(128) not null key 3
+  skills column organization VARCHAR(64) not null default '' key 2
+  skills column search_text TEXT
+  skills column workspace VARCHAR(63) not null default 'default' key 1
+  skills primary key (workspace, organization, name)
+  span_metrics column key VARCHAR(250) not null key 3
+  span_metrics column span_id VARCHAR(50) not null key 2
+  span_metrics column trace_id VARCHAR(50) not null key 1
+  span_metrics column value FLOAT
+  span_metrics foreign key (trace_id, span_id) to spans (trace_id, span_id) on update no action on delete cascade
+  span_metrics index index_span_metrics_trace_id_span_id (trace_id, span_id)
+  span_metrics primary key (trace_id, span_id, key)
+  spans column content TEXT not null
+  spans column end_time_unix_nano BIGINT
+  spans column experiment_id INTEGER not null
+  spans column input_cost FLOAT
+  spans column model_name VARCHAR(500)
+  spans column model_provider VARCHAR(500)
+  spans column name TEXT
+  spans column output_cost FLOAT
+  spans column parent_span_id VARCHAR(50)
+  spans column span_id VARCHAR(50) not null key 2
+  spans column start_time_unix_nano BIGINT not null
+  spans column status VARCHAR(50) not null
+  spans column total_cost FLOAT
+  spans column trace_id VARCHAR(50) not null key 1
+  spans column type VARCHAR(500)
+  spans foreign key (experiment_id) to experiments (experiment_id) on update no action on delete no action
+  spans foreign key (trace_id) to trace_info (request_id) on update no action on delete cascade
+  spans index idx_spans_cost_exp_time_cover (experiment_id, start_time_unix_nano)
+  spans index idx_spans_cost_trace_time_cover (trace_id, start_time_unix_nano)
+  spans index index_spans_experiment_id_duration (experiment_id, duration_ns)
+  spans index index_spans_experiment_id_start_time (experiment_id, start_time_unix_nano)
+  spans index index_spans_experiment_id_status_type (experiment_id, status, type)
+  spans index index_spans_experiment_id_type_status (experiment_id, type, status)
+  spans primary key (trace_id, span_id)
+  sql_assessment_daily_rollups column experiment_id INTEGER not null
+  sql_assessment_daily_rollups column grouping_set VARCHAR(50) not null
+  sql_assessment_daily_rollups column id INTEGER not null key 1
+  sql_assessment_daily_rollups column max_value FLOAT
+  sql_assessment_daily_rollups column metric_name VARCHAR(250) not null
+  sql_assessment_daily_rollups column min_value FLOAT
+  sql_assessment_daily_rollups column rollup_day DATE not null
+  sql_assessment_daily_rollups column sample_count BIGINT not null
+  sql_assessment_daily_rollups column sum_value FLOAT
+  sql_assessment_daily_rollups index idx_assessment_rollups_lookup (experiment_id, rollup_day, metric_name, grouping_set)
+  sql_span_cost_daily_rollups column experiment_id INTEGER not null
+  sql_span_cost_daily_rollups column grouping_set VARCHAR(50) not null
+  sql_span_cost_daily_rollups column id INTEGER not null key 1
+  sql_span_cost_daily_rollups column max_value FLOAT
+  sql_span_cost_daily_rollups column metric_name VARCHAR(250) not null
+  sql_span_cost_daily_rollups column min_value FLOAT
+  sql_span_cost_daily_rollups column model_name VARCHAR(500)
+  sql_span_cost_daily_rollups column model_provider VARCHAR(500)
+  sql_span_cost_daily_rollups column rollup_day DATE not null
+  sql_span_cost_daily_rollups column sample_count BIGINT not null
+  sql_span_cost_daily_rollups column sum_value FLOAT
+  sql_span_cost_daily_rollups index idx_span_cost_rollups_lookup (experiment_id, rollup_day, metric_name, grouping_set, model_name, model_provider)
+  sql_trace_metric_daily_rollups column experiment_id INTEGER not null
+  sql_trace_metric_daily_rollups column grouping_set VARCHAR(50) not null
+  sql_trace_metric_daily_rollups column id INTEGER not null key 1
+  sql_trace_metric_daily_rollups column max_value FLOAT
+  sql_trace_metric_daily_rollups column metric_name VARCHAR(250) not null
+  sql_trace_metric_daily_rollups column min_value FLOAT
+  sql_trace_metric_daily_rollups column p50_value FLOAT
+  sql_trace_metric_daily_rollups column p90_value FLOAT
+  sql_trace_metric_daily_rollups column p99_value FLOAT
+  sql_trace_metric_daily_rollups column rollup_day DATE not null
+  sql_trace_metric_daily_rollups column sample_count BIGINT not null
+  sql_trace_metric_daily_rollups column sum_value FLOAT
+  sql_trace_metric_daily_rollups column trace_status VARCHAR(50)
+  sql_trace_metric_daily_rollups index idx_trace_rollups_lookup (experiment_id, rollup_day, metric_name, grouping_set, trace_status)
+  sql_trace_rollup_rebuild_queue column experiment_id INTEGER not null key 1
+  sql_trace_rollup_rebuild_queue column rollup_day DATE not null key 2
+  sql_trace_rollup_rebuild_queue column rollup_family VARCHAR(50) not null key 3
+  sql_trace_rollup_rebuild_queue primary key (experiment_id, rollup_day, rollup_family)
+  tags column key VARCHAR(250) not null key 1
+  tags column run_uuid VARCHAR(32) not null key 2
+  tags column value VARCHAR(8000)
+  tags foreign key (run_uuid) to runs (run_uuid) on update no action on delete no action
+  tags index index_tags_run_uuid (run_uuid)
+  tags primary key (key, run_uuid)
+  trace_info column cache_creation_input_tokens BIGINT
+  trace_info column cache_creation_input_tokens_above_1hr BIGINT
+  trace_info column cache_read_input_tokens BIGINT
+  trace_info column client_request_id VARCHAR(50)
+  trace_info column db_payload_generation INTEGER not null default '0'
+  trace_info column execution_time_ms BIGINT
+  trace_info column experiment_id INTEGER not null
+  trace_info column input_cost FLOAT
+  trace_info column input_tokens BIGINT
+  trace_info column output_cost FLOAT
+  trace_info column output_tokens BIGINT
+  trace_info column request_id VARCHAR(50) not null key 1
+  trace_info column request_preview VARCHAR(1000)
+  trace_info column response_preview VARCHAR(1000)
+  trace_info column session_id VARCHAR(250)
+  trace_info column status VARCHAR(50) not null
+  trace_info column timestamp_ms BIGINT not null
+  trace_info column total_cost FLOAT
+  trace_info column total_tokens BIGINT
+  trace_info column trace_name VARCHAR(4096)
+  trace_info foreign key (experiment_id) to experiments (experiment_id) on update no action on delete cascade
+  trace_info index index_trace_info_experiment_id_session_id (experiment_id, session_id)
+  trace_info index index_trace_info_experiment_id_timestamp_ms (experiment_id, timestamp_ms)
+  trace_info index index_trace_info_timestamp_ms_request_id (timestamp_ms, request_id)
+  trace_info primary key (request_id)
+  trace_metrics column key VARCHAR(250) not null key 2
+  trace_metrics column request_id VARCHAR(50) not null key 1
+  trace_metrics column value FLOAT
+  trace_metrics foreign key (request_id) to trace_info (request_id) on update no action on delete cascade
+  trace_metrics index index_trace_metrics_request_id (request_id)
+  trace_metrics primary key (request_id, key)
+  trace_request_metadata column key VARCHAR(250) not null key 1
+  trace_request_metadata column request_id VARCHAR(50) not null key 2
+  trace_request_metadata column value VARCHAR(8000)
+  trace_request_metadata foreign key (request_id) to trace_info (request_id) on update no action on delete cascade
+  trace_request_metadata index index_trace_request_metadata_request_id (request_id)
+  trace_request_metadata primary key (key, request_id)
+  trace_tags column key VARCHAR(250) not null key 1
+  trace_tags column request_id VARCHAR(50) not null key 2
+  trace_tags column value VARCHAR(8000)
+  trace_tags foreign key (request_id) to trace_info (request_id) on update no action on delete cascade
+  trace_tags index index_trace_tags_request_id (request_id)
+  trace_tags primary key (key, request_id)
+  webhook_events column action VARCHAR(50) not null key 3
+  webhook_events column entity VARCHAR(50) not null key 2
+  webhook_events column webhook_id VARCHAR(256) not null key 1
+  webhook_events foreign key (webhook_id) to webhooks (webhook_id) on update no action on delete cascade
+  webhook_events index idx_webhook_events_action (action)
+  webhook_events index idx_webhook_events_entity (entity)
+  webhook_events index idx_webhook_events_entity_action (entity, action)
+  webhook_events primary key (webhook_id, entity, action)
+  webhooks column creation_timestamp BIGINT
+  webhooks column deleted_timestamp BIGINT
+  webhooks column description VARCHAR(1000)
+  webhooks column last_updated_timestamp BIGINT
+  webhooks column name VARCHAR(256) not null
+  webhooks column secret VARCHAR(1000)
+  webhooks column status VARCHAR(20) not null default 'ACTIVE'
+  webhooks column url VARCHAR(500) not null
+  webhooks column webhook_id VARCHAR(256) not null key 1
+  webhooks column workspace VARCHAR(63) not null default 'default'
+  webhooks index idx_webhooks_name (name)
+  webhooks index idx_webhooks_status (status)
+  webhooks index idx_webhooks_workspace (workspace)
+  webhooks primary key (webhook_id)
+  workspaces column default_artifact_root TEXT
+  workspaces column description TEXT
+  workspaces column name VARCHAR(63) not null key 1
+  workspaces column trace_archival_location TEXT
+  workspaces column trace_archival_retention VARCHAR(32)
+  workspaces primary key (name)
