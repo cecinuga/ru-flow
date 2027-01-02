@@ -24,6 +24,8 @@ Material taken from MLflow, and what was changed:
   MLflow 3.19.0. Comments added.
 * crates/ruflow-store/tests/fixtures/mlflow_schemas.txt
   The tables, columns, indexes and foreign keys of both versions, for the tests.
+* crates/ruflow-server/tests/fixtures/mlflow_scorers.txt
+  Requests and the answers of MLflow 3.19.0, shortened, for the tests.
 * crates/ruflow-core/src/names.rs
   The word lists for random run names, converted from Python to Rust.
 * crates/ruflow-core/src/validation.rs
