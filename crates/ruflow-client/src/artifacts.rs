@@ -5,12 +5,15 @@ use crate::rest::RestStore;
 use ruflow_core::entities::FileInfo;
 use ruflow_core::error::Result;
 use ruflow_core::store::ArtifactRepo;
-use ruflow_store::LocalArtifactRepo;
+use ruflow_store::{LocalArtifactRepo, SqliteStore};
+use std::sync::Arc;
 
 /// Routes artifact operations by URI scheme, like Python's `get_artifact_repository`.
 pub struct ClientArtifactRepo {
     rest: Option<RestStore>,
     local: LocalArtifactRepo,
+    /// The local database that the artifacts belong to.
+    store: Option<Arc<SqliteStore>>,
 }
 
 /// `mlflow-artifacts:/a/b` and `mlflow-artifacts://host:port/a/b` -> `a/b`.
@@ -39,7 +42,23 @@ impl ClientArtifactRepo {
         ClientArtifactRepo {
             rest,
             local: LocalArtifactRepo::new(proxied_root),
+            store: None,
         }
+    }
+
+    /// Artifacts can't change while `store` is read-only.
+    pub(crate) fn of_store(
+        store: Arc<SqliteStore>,
+        proxied_root: Option<std::path::PathBuf>,
+    ) -> Self {
+        ClientArtifactRepo {
+            store: Some(store),
+            ..Self::new(None, proxied_root)
+        }
+    }
+
+    fn check_writable(&self) -> Result<()> {
+        self.store.as_ref().map_or(Ok(()), |s| s.check_writable())
     }
 
     fn remote(&self, root_uri: &str) -> Option<(&RestStore, String)> {
@@ -73,6 +92,7 @@ impl ArtifactRepo for ClientArtifactRepo {
     }
 
     fn write(&self, root_uri: &str, path: &str, data: &[u8]) -> Result<()> {
+        self.check_writable()?;
         match self.remote(root_uri) {
             Some((rest, prefix)) => rest.artifacts_upload(&join(&prefix, path), data),
             None => self.local.write(root_uri, path, data),
@@ -80,6 +100,7 @@ impl ArtifactRepo for ClientArtifactRepo {
     }
 
     fn delete(&self, root_uri: &str, path: Option<&str>) -> Result<()> {
+        self.check_writable()?;
         match self.remote(root_uri) {
             Some((rest, prefix)) => rest.artifacts_delete(&join(&prefix, path.unwrap_or(""))),
             None => self.local.delete(root_uri, path),

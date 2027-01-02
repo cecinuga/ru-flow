@@ -1,8 +1,9 @@
 //! `ruflow` — one small binary that replaces the `mlflow` command:
 //! tracking server, native desktop UI, and the handy CLI subcommands.
 
+use clap::builder::{PossibleValuesParser, TypedValueParser};
 use clap::{Args, Parser, Subcommand};
-use ruflow_client::MlflowClient;
+use ruflow_client::{MlflowClient, MlflowSchema, StoreOptions};
 use ruflow_core::entities::{ViewType, LIFECYCLE_DELETED};
 use ruflow_core::store::{SearchExperiments, SearchRuns};
 use ruflow_core::util;
@@ -40,6 +41,27 @@ enum Cmd {
 }
 
 #[derive(Args)]
+struct NewDb {
+    /// If the database doesn't exist yet, create it for this version of MLflow. MLflow 3.18.2
+    /// can't open a database of 3.19.0. An existing database is never converted.
+    #[arg(
+        long,
+        env = "RUFLOW_MLFLOW_SCHEMA",
+        value_name = "VERSION",
+        default_value_t,
+        value_parser = PossibleValuesParser::new(MlflowSchema::ALL.iter().map(|s| s.version()))
+            .try_map(|s| s.parse::<MlflowSchema>())
+    )]
+    mlflow_schema: MlflowSchema,
+}
+
+impl NewDb {
+    fn options(&self) -> StoreOptions {
+        StoreOptions::default().new_db_schema(self.mlflow_schema)
+    }
+}
+
+#[derive(Args)]
 #[command(disable_help_flag = true)]
 struct ServerArgs {
     /// SQLite URI for experiment/run/registry data.
@@ -74,6 +96,8 @@ struct ServerArgs {
     /// Async worker threads (requests are cheap; 2 is plenty for most teams).
     #[arg(short, long, env = "MLFLOW_WORKERS", default_value_t = 2)]
     workers: usize,
+    #[command(flatten)]
+    new_db: NewDb,
     #[arg(long, action = clap::ArgAction::Help)]
     help: Option<bool>,
 }
@@ -93,6 +117,8 @@ struct UiArgs {
     serve_port: Option<u16>,
     #[arg(long, default_value = "127.0.0.1")]
     serve_host: String,
+    #[command(flatten)]
+    new_db: NewDb,
 }
 
 #[derive(Args)]
@@ -104,6 +130,8 @@ struct Conn {
         global = true
     )]
     tracking_uri: String,
+    #[command(flatten)]
+    new_db: NewDb,
 }
 
 #[derive(Subcommand)]
@@ -228,10 +256,12 @@ struct GcArgs {
     /// Where `mlflow-artifacts:/` artifacts live (the server's --artifacts-destination).
     #[arg(long, default_value = "./mlartifacts")]
     artifacts_destination: PathBuf,
+    #[command(flatten)]
+    new_db: NewDb,
 }
 
 fn client(c: &Conn) -> ruflow_core::Result<MlflowClient> {
-    MlflowClient::new(Some(&c.tracking_uri))
+    MlflowClient::new_with(Some(&c.tracking_uri), c.new_db.options())
 }
 
 fn print_json<T: serde::Serialize>(v: &T) {
@@ -346,25 +376,20 @@ fn real_main() -> Result<(), Box<dyn std::error::Error>> {
                 serve_artifacts: !a.no_serve_artifacts,
                 artifacts_destination: a.artifacts_destination,
                 workers: a.workers,
-                store: Default::default(),
+                store: a.new_db.options(),
             };
             ruflow_server::run(cfg)?;
         }
         #[cfg(feature = "ui")]
         Cmd::Ui(a) => {
-            let client = MlflowClient::new(Some(&a.tracking_uri))?;
+            let client = MlflowClient::new_with(Some(&a.tracking_uri), a.new_db.options())?;
             let mut served = None;
             if let Some(port) = a.serve_port {
-                if client.is_remote() {
-                    return Err(
-                        "--serve-port only works with a local sqlite:/// tracking URI".into(),
-                    );
-                }
-                let store = std::sync::Arc::new(ruflow_store::SqliteStore::open(
-                    &a.tracking_uri,
-                    &ruflow_store::default_artifact_root()?,
-                )?);
-                let state = std::sync::Arc::new(ruflow_server::AppState::from_sqlite(store, None));
+                let store = client
+                    .sqlite()
+                    .ok_or("--serve-port only works with a local sqlite:/// tracking URI")?;
+                let state =
+                    std::sync::Arc::new(ruflow_server::AppState::from_sqlite(store.clone(), None));
                 served = Some(ruflow_server::spawn_background(state, &a.serve_host, port)?);
             }
             ruflow_ui::run(client, served, || {
@@ -511,7 +536,11 @@ fn real_main() -> Result<(), Box<dyn std::error::Error>> {
             }
         },
         Cmd::Gc(a) => {
-            let store = ruflow_store::SqliteStore::open(&a.backend_store_uri, "./mlruns")?;
+            let store = ruflow_store::SqliteStore::open_with(
+                &a.backend_store_uri,
+                "./mlruns",
+                a.new_db.options(),
+            )?;
             let older = match a.older_than.as_deref() {
                 Some(s) => {
                     Some(parse_age(s).ok_or("invalid --older-than (use e.g. 30d, 12h, 45m)")?)

@@ -1,9 +1,10 @@
-//! SQLite backend, schema-compatible with MLflow 3.18.2.
+//! SQLite backend, schema-compatible with MLflow 3.18.2 and 3.19.0.
 //!
 //! ## Why SQLite and why MLflow's exact schema
 //! MLflow 3.x defaults to `sqlite:///mlflow.db`. Re-using its schema verbatim
 //! means an `mlflow.db` written by Python MLflow can be opened by ru-flow and
-//! vice-versa: no migration, no lock-in.
+//! vice-versa: no migration, no lock-in. A database with another schema opens
+//! read-only, because a write could damage it.
 //!
 //! ## Concurrency model
 //! SQLite allows many readers and one writer. We enable WAL mode so readers
@@ -18,15 +19,17 @@ mod search_sql;
 mod traces;
 mod tracking;
 
-use crate::options::{MlflowSchema, Notice, StoreOptions};
-use ruflow_core::error::{MlflowError, Result};
+use crate::options::{MlflowSchema, Notice, NoticeKind, StoreOptions};
+use ruflow_core::error::{ErrorCode, MlflowError, Result};
+use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-pub(crate) const SCHEMA_SQL: &str = include_str!("../sql/schema_mlflow_3_18_2.sql");
-pub const ALEMBIC_HEAD: &str = "f4a9b2c7d1e6";
+const SCHEMA_3_18_2: &str = include_str!("../sql/schema_mlflow_3_18_2.sql");
+/// Runs after [`SCHEMA_3_18_2`].
+const CHANGES_3_19_0: &str = include_str!("../sql/changes_mlflow_3_19_0.sql");
 pub const DEFAULT_WORKSPACE: &str = "default";
 
 /// Convert rusqlite errors into MLflow errors.
@@ -53,6 +56,7 @@ struct Pool {
     path: PathBuf,
     idle: Mutex<Vec<Connection>>,
     max_idle: usize,
+    read_only: bool,
 }
 
 pub(crate) struct Conn<'a> {
@@ -85,6 +89,7 @@ impl Drop for Conn<'_> {
 }
 
 impl Pool {
+    /// Leaves the file as it is. [`set_access`](Self::set_access) has to follow.
     fn open_conn(path: &Path) -> Result<Connection> {
         let conn = Connection::open_with_flags(
             path,
@@ -94,12 +99,11 @@ impl Pool {
         )
         .db()?;
         // Same pragmas MLflow sets (foreign keys, busy timeout, case-sensitive LIKE),
-        // plus WAL for reader/writer concurrency and a small page cache.
+        // plus a small page cache.
         conn.execute_batch(
             "PRAGMA foreign_keys = ON;
              PRAGMA busy_timeout = 20000;
              PRAGMA case_sensitive_like = true;
-             PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA cache_size = -2000;
              PRAGMA temp_store = MEMORY;",
@@ -108,11 +112,29 @@ impl Pool {
         Ok(conn)
     }
 
+    /// Separate from [`open_conn`](Self::open_conn), because the journal mode is stored in
+    /// the file, and the file of an unknown database must not change.
+    fn set_access(conn: &Connection, read_only: bool) -> Result<()> {
+        if read_only {
+            // Closing the last connection would move a leftover `-wal` file into the database.
+            conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+                .db()?;
+            conn.execute_batch("PRAGMA query_only = ON;").db()
+        } else {
+            // WAL for reader/writer concurrency.
+            conn.execute_batch("PRAGMA journal_mode = WAL;").db()
+        }
+    }
+
     fn get(&self) -> Result<Conn<'_>> {
         let c = self.idle.lock().unwrap().pop();
         let conn = match c {
             Some(c) => c,
-            None => Self::open_conn(&self.path)?,
+            None => {
+                let c = Self::open_conn(&self.path)?;
+                Self::set_access(&c, self.read_only)?;
+                c
+            }
         };
         Ok(Conn {
             pool: self,
@@ -126,6 +148,8 @@ pub struct SqliteStore {
     pool: Pool,
     pub(crate) default_artifact_root: String,
     pub(crate) workspace: String,
+    /// `None` if the schema is unknown.
+    schema: Option<MlflowSchema>,
     notices: Vec<Notice>,
 }
 
@@ -160,7 +184,7 @@ impl SqliteStore {
     pub fn open_with(
         uri: &str,
         default_artifact_root: &str,
-        _options: StoreOptions,
+        options: StoreOptions,
     ) -> Result<Self> {
         // Absolute, so the store keeps using this file if the working folder changes later.
         let path = std::path::absolute(sqlite_path_from_uri(uri)?)?;
@@ -169,17 +193,36 @@ impl SqliteStore {
                 std::fs::create_dir_all(parent)?;
             }
         }
+        let conn = Pool::open_conn(&path)?;
+        let (exists, revision) = read_revision(&conn)?;
+        let schema = match &revision {
+            _ if !exists => Some(options.new_db_schema),
+            Some(r) => MlflowSchema::from_revision(r),
+            None => None,
+        };
+        let mut notices = Vec::new();
+        if schema.is_none() {
+            notices.push(unknown_schema_notice(revision.as_deref(), &path));
+        }
+        Pool::set_access(&conn, schema.is_none())?;
         let store = SqliteStore {
             pool: Pool {
                 path,
-                idle: Mutex::new(Vec::new()),
+                idle: Mutex::new(vec![conn]),
                 max_idle: 4,
+                read_only: schema.is_none(),
             },
             default_artifact_root: default_artifact_root.trim_end_matches('/').to_string(),
             workspace: DEFAULT_WORKSPACE.to_string(),
-            notices: Vec::new(),
+            schema,
+            notices,
         };
-        store.init_schema()?;
+        if !exists {
+            store.create_schema(options.new_db_schema)?;
+        }
+        for n in &store.notices {
+            log::warn!("{}", n.message);
+        }
         Ok(store)
     }
 
@@ -194,12 +237,23 @@ impl SqliteStore {
 
     /// The schema of the open database, or `None` if ru-flow doesn't know it.
     pub fn schema(&self) -> Option<MlflowSchema> {
-        None // not read yet, see issue #28
+        self.schema
     }
 
     /// True if every write is refused, because the schema is unknown.
     pub fn is_read_only(&self) -> bool {
-        false
+        self.pool.read_only
+    }
+
+    /// An error if the database is read-only.
+    pub fn check_writable(&self) -> Result<()> {
+        if self.is_read_only() {
+            return Err(MlflowError::new(
+                ErrorCode::PermissionDenied,
+                "This database is read-only, because ru-flow doesn't know its schema. Nothing was changed.",
+            ));
+        }
+        Ok(())
     }
 
     pub fn default_artifact_root(&self) -> &str {
@@ -216,6 +270,7 @@ impl SqliteStore {
         &self,
         f: impl FnOnce(&rusqlite::Transaction) -> Result<T>,
     ) -> Result<T> {
+        self.check_writable()?;
         let mut c = self.conn()?;
         let tx = c
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -236,36 +291,15 @@ impl SqliteStore {
         Ok(out)
     }
 
-    fn init_schema(&self) -> Result<()> {
-        let c = self.conn()?;
-        let has_tables: bool = c
-            .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='experiments'",
-                [],
-                |r| r.get::<_, i64>(0),
-            )
-            .db()?
-            > 0;
-        if has_tables {
-            let ver: Option<String> = c
-                .query_row("SELECT version_num FROM alembic_version", [], |r| r.get(0))
-                .optional()
-                .unwrap_or(None);
-            if ver.as_deref() != Some(ALEMBIC_HEAD) {
-                log::warn!(
-                    "Database schema revision is {:?}, ru-flow targets MLflow 3.18.2 ({ALEMBIC_HEAD}). \
-                     Run `mlflow db upgrade` with MLflow 3.18.2 if you see schema errors.",
-                    ver
-                );
-            }
-            return Ok(());
-        }
-        drop(c);
+    fn create_schema(&self, schema: MlflowSchema) -> Result<()> {
         let now = ruflow_core::util::now_ms();
         let root = self.default_artifact_root.clone();
         self.write(|tx| {
-            tx.execute_batch(SCHEMA_SQL).db()?;
-            tx.execute("INSERT INTO alembic_version (version_num) VALUES (?1)", [ALEMBIC_HEAD]).db()?;
+            tx.execute_batch(SCHEMA_3_18_2).db()?;
+            if schema == MlflowSchema::V3_19_0 {
+                tx.execute_batch(CHANGES_3_19_0).db()?;
+            }
+            tx.execute("INSERT INTO alembic_version (version_num) VALUES (?1)", [schema.revision()]).db()?;
             tx.execute(
                 "INSERT INTO workspaces (name, description) VALUES (?1, 'Default workspace for legacy resources')",
                 [DEFAULT_WORKSPACE],
@@ -280,6 +314,51 @@ impl SqliteStore {
             Ok(())
         })
     }
+}
+
+/// Whether MLflow's tables exist, and the revision that `alembic_version` holds.
+fn read_revision(c: &Connection) -> Result<(bool, Option<String>)> {
+    let mut st = c
+        .prepare(
+            "SELECT name FROM sqlite_master
+             WHERE type = 'table' AND name IN ('experiments', 'alembic_version')",
+        )
+        .db()?;
+    let tables: Vec<String> = st
+        .query_map([], |r| r.get(0))
+        .db()?
+        .collect::<rusqlite::Result<_>>()
+        .db()?;
+    let has = |name: &str| tables.iter().any(|t| t == name);
+    let revision = if has("alembic_version") {
+        c.query_row("SELECT version_num FROM alembic_version", [], |r| r.get(0))
+            .optional()
+            .db()?
+    } else {
+        None
+    };
+    Ok((has("experiments"), revision))
+}
+
+fn unknown_schema_notice(revision: Option<&str>, path: &Path) -> Notice {
+    let found = match revision {
+        Some(r) => format!(
+            "This database was made by a version of MLflow that ru-flow doesn't know (schema revision {r})."
+        ),
+        None => "This database doesn't say which version of MLflow made it (it has no schema revision).".into(),
+    };
+    Notice::new(
+        NoticeKind::UnknownSchema,
+        format!(
+            "{found} ru-flow works with databases of MLflow {}, so it opened this one read-only: \
+             you can look at your data, but not change it. \
+             If the database is older, make a copy of it, then upgrade it with MLflow {}: \
+             `mlflow db upgrade \"sqlite:///{}\"`. If it is newer, update ru-flow.",
+            MlflowSchema::known_versions(),
+            MlflowSchema::default(),
+            path.display()
+        ),
+    )
 }
 
 /// Join a relative path onto a URI or filesystem path with exactly one `/`.

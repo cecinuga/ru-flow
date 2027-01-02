@@ -1,8 +1,8 @@
 //! # ruflow-store
 //!
 //! Persistent backends for ru-flow:
-//! * [`SqliteStore`] — tracking + model registry on SQLite, using MLflow 3.18.2's
-//!   exact schema so databases are interchangeable with Python MLflow;
+//! * [`SqliteStore`] — tracking + model registry on SQLite, using MLflow's
+//!   exact schema (3.18.2 or 3.19.0) so databases are interchangeable with Python MLflow;
 //! * [`LocalArtifactRepo`] — artifacts on the local filesystem.
 
 pub mod artifacts;

@@ -36,6 +36,12 @@ impl MlflowSchema {
     pub fn from_revision(revision: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|s| s.revision() == revision)
     }
+
+    /// The versions of [`ALL`](Self::ALL) as text, such as `3.18.2 and 3.19.0`.
+    pub fn known_versions() -> String {
+        let known: Vec<_> = Self::ALL.iter().map(|s| s.version()).collect();
+        known.join(" and ")
+    }
 }
 
 impl fmt::Display for MlflowSchema {
@@ -53,10 +59,9 @@ impl FromStr for MlflowSchema {
             .copied()
             .find(|v| v.version() == s)
             .ok_or_else(|| {
-                let known: Vec<_> = Self::ALL.iter().map(|v| v.version()).collect();
                 MlflowError::invalid(format!(
                     "Unknown MLflow schema '{s}'. ru-flow knows {}",
-                    known.join(" and ")
+                    Self::known_versions()
                 ))
             })
     }

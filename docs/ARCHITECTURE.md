@@ -170,12 +170,47 @@ the app offers to copy works from any folder.
 ### Same schema, byte for byte
 
 **Theory.** The cheapest migration is the one you don't need. ru-flow embeds
-the DDL of MLflow 3.18.2's SQLite schema (`crates/ruflow-store/src/sql/`) and
-stamps the same alembic revision (`f4a9b2c7d1e6`). The database file *is* the
+the DDL of MLflow's SQLite schema (`crates/ruflow-store/src/sql/`) and
+stamps the same alembic revision. The database file *is* the
 interface, so Python MLflow and ru-flow can take turns on the same
 `mlflow.db`. That decision forces honesty: every quirk (NaN flags,
 `latest_metrics`, how trace names are stored, `Deleted_Internal`) has to be
 reproduced exactly, or the other side reads garbage.
+
+### Two schemas, and the ones ru-flow doesn't know
+
+**Theory.** A contract has versions. MLflow changes its schema in some releases, and
+the alembic revision in the table `alembic_version` says which one a file has:
+
+| MLflow | Revision | Difference |
+|---|---|---|
+| 3.18.2 | `f4a9b2c7d1e6` | |
+| 3.19.0 | `a8f7c2d654e9` | column `endpoints.exclude_content`, table `scorer_tags` |
+
+ru-flow touches neither of the two additions, so the same queries work on both, and a file
+keeps the schema it came with. Only a *new* database needs a choice
+(`--mlflow-schema`, `RUFLOW_MLFLOW_SCHEMA`). The default is 3.19.0. The older one matters to
+people who also open the file with MLflow itself: MLflow 3.18.2 refuses a 3.19.0 database,
+MLflow 3.19.0 upgrades a 3.18.2 one in place without asking, and 3.19.0 needs
+Python 3.11, so not everybody can update.
+
+With any other revision, or none, ru-flow can't know what a write would break. An insert
+that leaves out a new column may fail, or worse, succeed. Refusing to open the file would
+hide data that is probably readable, so the database opens **read-only**. Each layer then does
+what its user needs:
+
+* the store refuses every write with `PERMISSION_DENIED` (HTTP 403) and leaves the file as it
+  is, down to the journal mode;
+* `notices()` says in plain words what was found and what to do. It goes to the log once, and the
+  app shows it at the top of every page;
+* `ruflow server` doesn't start: a tracking server that can't write is an error that is
+  better found now than when the first training run ends.
+
+**Practice.** `MlflowSchema`, `StoreOptions` and `Notice` are in
+`crates/ruflow-store/src/options.rs`. `SqliteStore::open_with` in `src/sqlite/mod.rs` reads the
+revision *before* it sets the journal mode, because that setting is stored in the file. All
+writes go through one function, `SqliteStore::write`, so the check is in one place;
+`PRAGMA query_only` backs it up.
 
 ### SQLite concurrency, in one paragraph
 
@@ -383,7 +418,10 @@ Claiming "same API" is cheap. Here's how it was checked:
    filled in model-version search results).
 3. **Swap the databases.** Python MLflow read a database written by ru-flow
    (experiments, runs, metric histories, datasets, logged models, traces,
-   registry), and `ruflow` read a database written by Python MLflow.
+   registry), and `ruflow` read a database written by Python MLflow. For the
+   schema of 3.19.0, new databases of both schemas were compared with the ones MLflow makes
+   (tables, columns, indexes, foreign keys), and the Python clients of both versions
+   logged to `ruflow server`.
 4. **Rust client against Python server.** `MlflowClient` and the `ruflow` CLI
    talked to a real Python `mlflow server`, including artifacts.
 5. **UI tour.** `RUFLOW_TOUR=<dir> ruflow ui` walks 13 screens and saves a
@@ -410,8 +448,9 @@ You'll see 5 history rows but 1 `latest_metrics` row: that's the materialized
 view from section 1.
 
 **2. Open a Python MLflow database in the desktop app.** Point `ruflow ui
---tracking-uri sqlite:////abs/path/mlflow.db` at any existing MLflow 3.18
-database. Nothing gets converted.
+--tracking-uri sqlite:////abs/path/mlflow.db` at any existing database of MLflow
+3.18.2 or 3.19.0. Nothing gets converted. Then change the revision in a *copy*
+(`update alembic_version set version_num = 'x'`) and look at what the app says.
 
 **3. Add an endpoint end to end.** Pick something tiny, like "count runs in an
 experiment". Then:

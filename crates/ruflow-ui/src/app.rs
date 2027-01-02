@@ -5,7 +5,7 @@ use crate::theme;
 use crate::widgets::{self as w, pal};
 use crate::worker::{Apply, Worker};
 use egui::{Align2, Color32, CornerRadius, Frame, Margin, RichText, Stroke, Ui};
-use ruflow_client::MlflowClient;
+use ruflow_client::{MlflowClient, MlflowSchema};
 use ruflow_core::entities::Experiment;
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -679,7 +679,11 @@ impl App {
             Route::ModelVersion { name, version } => {
                 registry::version_ui(self, ui, &name, &version)
             }
-            Route::Settings => self.settings_ui(ui),
+            Route::Settings => {
+                egui::ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .show(ui, |ui| self.settings_ui(ui));
+            }
         }
     }
 
@@ -714,6 +718,14 @@ impl App {
                 "Local database (direct SQLite access)"
             });
         });
+        if !self.client.is_remote() {
+            w::about_row(ui, "Database schema", |ui| {
+                ui.label(match self.client.database_schema() {
+                    Some(s) => format!("MLflow {s}"),
+                    None => "Unknown (read-only)".into(),
+                });
+            });
+        }
         if let Some(a) = self.served {
             w::about_row(ui, "Serving REST API", |ui| {
                 ui.monospace(format!("http://{a}"));
@@ -730,8 +742,9 @@ impl App {
         });
         w::about_row(ui, "MLflow compatibility", |ui| {
             ui.label(format!(
-                "REST API and SQLite schema of MLflow {}",
-                ruflow_core::MLFLOW_COMPAT_VERSION
+                "REST API of MLflow {}, databases of MLflow {}",
+                ruflow_core::MLFLOW_COMPAT_VERSION,
+                MlflowSchema::known_versions()
             ));
         });
     }
@@ -901,6 +914,9 @@ impl eframe::App for App {
                 bottom: 8,
             }))
             .show(ui, |ui| {
+                for n in self.client.notices() {
+                    w::warning_banner(ui, &n.message);
+                }
                 Frame::new()
                     .fill(p.card_bg)
                     .stroke(Stroke::new(1.0, p.divider))

@@ -122,7 +122,7 @@ impl MlflowClient {
         MlflowClient {
             tracking: store.clone(),
             registry: store.clone(),
-            artifacts: Arc::new(ClientArtifactRepo::new(None, proxied)),
+            artifacts: Arc::new(ClientArtifactRepo::of_store(store.clone(), proxied)),
             tracking_uri,
             rest: None,
             store: Some(store),
@@ -131,6 +131,11 @@ impl MlflowClient {
 
     pub fn is_remote(&self) -> bool {
         self.rest.is_some()
+    }
+
+    /// The local database, or `None` if this is a server.
+    pub fn sqlite(&self) -> Option<&Arc<SqliteStore>> {
+        self.store.as_ref()
     }
 
     /// What the user of a local database should know. Empty for a server.

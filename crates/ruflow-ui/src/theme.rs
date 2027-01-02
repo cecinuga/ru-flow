@@ -72,6 +72,8 @@ pub struct Palette {
     pub hover_row: Color32,
     pub success: Color32,
     pub danger: Color32,
+    pub warning: Color32,
+    pub warning_bg: Color32,
 }
 
 pub const LIGHT: Palette = Palette {
@@ -91,6 +93,8 @@ pub const LIGHT: Palette = Palette {
     hover_row: hex(0xF2F6FA),
     success: hex(0x277C43),
     danger: hex(0xC82D4C),
+    warning: hex(0xBE501E),
+    warning_bg: hex(0xFFF9EB),
 };
 
 pub const DARK: Palette = Palette {
@@ -110,6 +114,8 @@ pub const DARK: Palette = Palette {
     hover_row: hex(0x26313A),
     success: hex(0x3BA65E),
     danger: hex(0xE65B77),
+    warning: hex(0xDE7921),
+    warning_bg: hex(0x33261A),
 };
 
 pub fn palette(ctx: &Context) -> Palette {

@@ -21,11 +21,12 @@ itself needs no Python, browser or Node.
 
 ru-flow is an independent, **MLflow-compatible** project:
 
-* **Same REST API** as `mlflow server` 3.18.2, so the official Python client
+* **Same REST API** as `mlflow server` 3.19.0, so the official Python client
   (`mlflow.start_run()`, `mlflow.log_metric()`, `MlflowClient`, tracing, OTLP
   export...) works against it unchanged.
-* **Same SQLite schema**, so an `mlflow.db` written by Python MLflow opens in ru-flow
-  and the other way round.
+* **Same SQLite schema** as MLflow 3.18.2 or 3.19.0, so an `mlflow.db` written by Python
+  MLflow opens in ru-flow and the other way round. See
+  [databases and MLflow versions](#databases-and-mlflow-versions).
 
 Some MLflow features are not available yet, see
 [what is not ported](#what-is-not-ported-yet).
@@ -200,6 +201,32 @@ ruflow artifacts    log-artifact | list | download
 ruflow gc           permanently purge deleted runs/experiments (+ their artifacts)
 ```
 
+## Databases and MLflow versions
+
+ru-flow reads and writes the databases of MLflow 3.18.2 and 3.19.0, and never converts
+them. A new database gets the schema of 3.19.0. Every command that can create a database
+takes `--mlflow-schema 3.18.2` for the older one, or set `RUFLOW_MLFLOW_SCHEMA=3.18.2`:
+
+```bash
+ruflow server --mlflow-schema 3.18.2
+```
+
+Choose the older schema if MLflow 3.18.2 also has to open the file itself:
+
+* MLflow 3.18.2 refuses a database of 3.19.0.
+* MLflow 3.19.0 upgrades a database of 3.18.2 in place, without asking. From then on,
+  MLflow 3.18.2 refuses it.
+* MLflow 3.19.0 needs Python 3.11 or newer, so you may not be able to update yet.
+
+Python code that only talks to `ruflow server` doesn't see the difference: the clients of
+both versions work with both schemas.
+
+Any other database opens **read-only**, because writing to a schema that ru-flow doesn't
+know could damage it. The app says so at the top of every page, and `ruflow server` doesn't
+start. If the database is from an older MLflow, make a copy of it, then run
+`mlflow db upgrade sqlite:///mlflow.db` with MLflow 3.19.0. If it is from a newer MLflow,
+update ru-flow.
+
 ## What is covered
 
 **Tracking:** experiments (create, rename, tags, soft delete/restore), runs
@@ -252,7 +279,7 @@ own. None of them are faked; they are simply absent:
   write APIs (assessments are read and shown with traces), issue detection,
   review queues, the AI Gateway.
 * **Other backends**: PostgreSQL/MySQL stores, the file store, S3/GCS/Azure/HDFS
-  artifact stores, `mlflow db upgrade` (ru-flow pins the 3.18.2 schema).
+  artifact stores, `mlflow db upgrade` (ru-flow never converts a database).
 * **Auth app, workspaces, MLflow Projects.**
 * UI bits: contour plot, run grouping, custom chart configs/saved views, the GenAI
   evaluation pages.
