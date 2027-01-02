@@ -43,7 +43,7 @@ it may only read. Only one job in the whole setup can write to the repository: `
 
 | File | Runs on | Does |
 |---|---|---|
-| `.github/workflows/ci.yml` | every pull request, every push to `main` | formatting, lints and tests, on Linux, Windows and macOS |
+| `.github/workflows/ci.yml` | every pull request, every push to `main` | formatting, lints and tests, on Linux, Windows and macOS. On Linux, also databases on a network drive, and the packages for crates.io |
 | `.github/workflows/release.yml` | every `v*` tag | CI again, builds the packages, tries them, publishes |
 | the same, without publishing | pull requests that touch the packaging | finds a broken package before the tag |
 
@@ -53,8 +53,8 @@ A release is a chain, and each link has to hold before the next one starts:
 version ─┬─▶ linux ─┬─▶ try-linux (Ubuntu 22.04, 24.04, 26.04, Debian 12, 13) ─┐
 licenses ┤          └─▶ snap (builds it and tries it) ─────────────────────────┤
          ├─▶ windows ─▶ try-windows ───────────────────────────────────────────┤
-         └─▶ macos ─▶ try-macos (15, 15 on Intel, 26) ─────────────────────────┼─▶ publish ─▶ snap-store
-ci ────────────────────────────────────────────────────────────────────────────┘
+         └─▶ macos ─▶ try-macos (15, 15 on Intel, 26) ─────────────────────────┼─▶ publish ─┬─▶ snap-store
+ci ────────────────────────────────────────────────────────────────────────────┘            └─▶ crates
 ```
 
 The `try-*` jobs matter most. "It compiles" and "it installs on a clean machine and opens"
@@ -132,66 +132,83 @@ each package has `LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSES.txt`. The last on
 ## 4. Publish the crates on crates.io
 
 **Theory.** GitHub releases are for people who want the program. crates.io is for Rust
-developers: `cargo install ruflow` builds the program from source, and `cargo add ruflow-client`
-puts the client in their own project. Three rules shape everything:
+developers: `cargo add ruflow-client` puts the client in their own project. The client uses
+`ruflow-store` and `ruflow-core`, so those two are published as well. The other three crates are
+only useful inside ru-flow. They say `publish = false`, so cargo refuses to upload them. Four
+rules shape everything:
 
 * **It's permanent.** You can't delete or overwrite a version. `cargo yank` only stops new
   projects from choosing it. Names are first come, first served.
 * **A crate must stand on its own.** Cargo uploads one folder per crate, so nothing may point
   outside of it, and every `path = "..."` dependency also needs a `version`. That's why each crate
-  has links to `LICENSE` and `NOTICE`: cargo replaces them with the real files.
+  has links to `LICENSE` and `NOTICE`: cargo replaces them with the real files. CI checks the
+  result with `packaging/crates/try.sh`.
 * **Dependencies go first.** crates.io refuses a crate whose dependencies it doesn't know yet.
-  The order is `ruflow-core`, `ruflow-store`, `ruflow-client`, `ruflow-server`, `ruflow-ui`,
-  `ruflow`. `cargo publish --workspace` works it out.
+  The order is `ruflow-core`, `ruflow-store`, `ruflow-client`. `cargo publish --workspace` works
+  it out.
+* **The version is a promise.** `cargo update` takes a project from 0.2.0 to 0.2.1 without asking,
+  but not to 0.3.0. So a change that can break somebody's code, such as a new method in a store
+  trait or a new field in a type of `ruflow-core`, needs 0.3.0.
 
-**Practice, the first time.** Use Linux or macOS, because of the links.
+**Practice, the first time.** The pipeline may only update crates that exist, so the
+first version goes up by hand, after its GitHub release. Until then, the pipeline uploads nothing
+and leaves a warning. Use Linux or macOS, because of the links.
 
 1. Log in on [crates.io](https://crates.io) with GitHub, and confirm your email address under
    [Account Settings](https://crates.io/settings/profile).
-2. Create a token under [API Tokens](https://crates.io/settings/tokens), with the scopes
-   `publish-new` and `publish-update`, and give it to cargo. Treat it like a password.
+2. Create a token under [API Tokens](https://crates.io/settings/tokens). Choose the scope
+   `publish-new` and the shortest expiration. Treat it like a password.
+3. Start from the released commit, and rehearse. The last command builds the three crates from
+   exactly the files that would be uploaded, but uploads nothing:
+
+   ```bash
+   git fetch --tags
+   git switch --detach v0.2
+   packaging/crates/try.sh
+   cargo publish --workspace --locked --dry-run
+   ```
+4. Publish. `cargo login` asks for the token, and `cargo logout` removes it from your computer:
 
    ```bash
    cargo login
+   cargo publish --workspace --locked
+   cargo logout
    ```
-3. Start from the released commit, and rehearse. This builds every crate from exactly the
-   files that would be uploaded, but uploads nothing:
+
+   If it stops halfway, upload the rest by name: `cargo publish --locked -p ruflow-store -p ruflow-client`.
+5. Delete the token on crates.io. You won't need it again.
+6. Check it like a user would, in an empty folder:
 
    ```bash
-   git switch --detach v0.1
-   cargo publish --workspace --dry-run
-   ```
-4. Publish:
-
-   ```bash
-   cargo publish --workspace
+   cargo init --name try-ruflow
+   cargo add ruflow-client
+   cargo build
    ```
 
-   crates.io lets you create 5 new crates at once, then one every 10 minutes, and ru-flow has 6.
-   So expect the last one to be refused with "429 Too Many Requests". Wait 10 minutes, then run
-   `cargo publish -p ruflow`. Updates have a much higher limit, so this only happens once.
-5. Check it like a user would: `cargo install ruflow --locked`.
+**From then on, without a token.** crates.io can trust the pipeline itself
+([Trusted Publishing](https://crates.io/docs/trusted-publishing)). GitHub signs a statement such as
+"this is `release.yml` in `cecinuga/ru-flow`", and crates.io answers with a token that lives for 30
+minutes and is stored nowhere. Switch it on once for each crate:
 
-**From then on, without a token.** Once the crates exist, crates.io can trust this repository
-directly ([Trusted Publishing](https://crates.io/docs/trusted-publishing)): in the settings of
-each crate, add `cecinuga/ru-flow` and the workflow file, and a job can then publish with a
-token that lives for minutes and is stored nowhere. That job would go after `publish` in
-`release.yml`:
+1. Open *Settings* of the crate, and click *Add* next to *Trusted Publishing*:
+   [ruflow-core](https://crates.io/crates/ruflow-core/settings/new-trusted-publisher),
+   [ruflow-store](https://crates.io/crates/ruflow-store/settings/new-trusted-publisher),
+   [ruflow-client](https://crates.io/crates/ruflow-client/settings/new-trusted-publisher).
+2. Fill in the form, and click *Add*:
 
-```yaml
-  crates:
-    needs: publish
-    runs-on: ubuntu-24.04
-    permissions:
-      id-token: write # proves to crates.io that this is our repository
-    steps:
-      - uses: actions/checkout@v7
-      - uses: rust-lang/crates-io-auth-action@v1
-        id: auth
-      - run: cargo publish --workspace
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-```
+   | Field | Value |
+   |---|---|
+   | Publisher | GitHub |
+   | Repository owner | `cecinuga` |
+   | Repository name | `ru-flow` |
+   | Workflow filename | `release.yml` |
+   | Environment name | leave it empty |
+3. Back in the settings, you can tick *Require trusted publishing for all new versions*. Then
+   nobody can publish with a stolen token.
+
+From the next release, the job "Upload the crates to crates.io" does the rest. It skips every
+crate that already has this version, so you can re-run it after a problem. If crates.io refuses
+the upload, check the form above, for all three crates.
 
 ## 5. Publish the snap
 

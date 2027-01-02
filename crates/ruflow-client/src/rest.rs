@@ -12,6 +12,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{json, Map, Value};
 use std::time::Duration;
 
+/// A tracking server, reached over HTTP. Most programs use it through
+/// [`MlflowClient`](crate::MlflowClient).
 #[derive(Clone)]
 pub struct RestStore {
     base: String,
@@ -137,6 +139,8 @@ fn next_token(v: &Value) -> Option<String> {
 }
 
 impl RestStore {
+    /// Connect to the server at `base`, such as `http://127.0.0.1:5000`. Reads the login and the
+    /// proxy from the environment, but sends nothing yet.
     pub fn new(base: &str) -> Self {
         let auth = if let Ok(t) = std::env::var("MLFLOW_TRACKING_TOKEN") {
             Some(format!("Bearer {t}"))
@@ -165,6 +169,7 @@ impl RestStore {
         }
     }
 
+    /// The address of the server, without a `/` at the end.
     pub fn base_url(&self) -> &str {
         &self.base
     }
@@ -216,6 +221,7 @@ impl RestStore {
         self.call_v("2.0", method, path, body)
     }
 
+    /// [`call`](Self::call) for another version of the API, such as `3.0`.
     pub fn call_v(&self, ver: &str, method: &str, path: &str, body: Value) -> Result<Value> {
         let body = strip_nulls(body);
         let url = format!("{}/api/{ver}/mlflow{path}", self.base);
@@ -243,6 +249,7 @@ impl RestStore {
 
     // ---- mlflow-artifacts proxy ----
 
+    /// List a folder of the server's artifact storage. The names are relative to that folder.
     pub fn artifacts_list(&self, path: &str) -> Result<Vec<FileInfo>> {
         let url = format!(
             "{}/api/2.0/mlflow-artifacts/artifacts?path={}",
@@ -255,6 +262,7 @@ impl RestStore {
         field(&v, "files")
     }
 
+    /// Read a file from the server's artifact storage.
     pub fn artifacts_download(&self, path: &str) -> Result<Vec<u8>> {
         let url = format!(
             "{}/api/2.0/mlflow-artifacts/artifacts/{}",
@@ -267,6 +275,7 @@ impl RestStore {
         Ok(buf)
     }
 
+    /// Write a file to the server's artifact storage.
     pub fn artifacts_upload(&self, path: &str, data: &[u8]) -> Result<()> {
         let url = format!(
             "{}/api/2.0/mlflow-artifacts/artifacts/{}",
@@ -277,6 +286,7 @@ impl RestStore {
         Ok(())
     }
 
+    /// Delete a file or folder from the server's artifact storage.
     pub fn artifacts_delete(&self, path: &str) -> Result<()> {
         let url = format!(
             "{}/api/2.0/mlflow-artifacts/artifacts/{}",
@@ -301,6 +311,7 @@ impl RestStore {
         Ok(buf)
     }
 
+    /// `GET /artifacts/list`: the server finds the run's artifacts itself, wherever they are.
     pub fn list_run_artifacts(&self, run_id: &str, path: Option<&str>) -> Result<Vec<FileInfo>> {
         let v = self.call(
             "GET",

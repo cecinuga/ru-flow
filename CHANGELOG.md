@@ -25,6 +25,7 @@ first time. `SHA256SUMS` lets you check what you downloaded.
   the same file, create the database with `--mlflow-schema 3.18.2`.
 - A database of any other MLflow version opens read-only, and the app says what to do.
   `ruflow server` doesn't start with one.
+- The Rust client is a crate of its own: `cargo add ruflow-client`.
 
 ### Fixed
 
@@ -32,6 +33,9 @@ first time. `SHA256SUMS` lets you check what you downloaded.
   works from any folder. Before, it could log to a new, empty database without an error.
 - A database on a network drive no longer uses SQLite's WAL mode, which isn't safe there, and
   ru-flow warns about it. For a team, run `ruflow server` on the computer that has the file.
+- In the snap, downloaded artifacts now go to your own downloads folder, also when it has
+  another name, such as `Scaricati`.
+- On Linux, the app shows its icon in the dock even if you built it yourself and never installed it.
 
 ru-flow is not affiliated with the MLflow project, the Linux Foundation or Databricks.
 

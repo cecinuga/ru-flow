@@ -59,6 +59,7 @@ pub fn default_artifact_root() -> std::io::Result<String> {
 }
 
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct LocalArtifactRepo {
     /// Where `mlflow-artifacts:/` URIs live on disk (the server's `--artifacts-destination`).
     pub mlflow_artifacts_root: Option<PathBuf>,

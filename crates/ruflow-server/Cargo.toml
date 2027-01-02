@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 keywords.workspace = true
+publish = false # only the client and what it needs, see docs/RELEASING.md
 
 [dependencies]
 ruflow-core.workspace = true

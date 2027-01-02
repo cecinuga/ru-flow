@@ -55,3 +55,7 @@ jobs:
       - name: Try databases on a network drive
         if: runner.os == 'Linux'
         run: packaging/linux/try-nfs.sh target/debug/ruflow
+      # Linux only: LICENSE and NOTICE in the crates are links, which Git on Windows doesn't make.
+      - name: Try the packages for crates.io
+        if: runner.os == 'Linux'
+        run: packaging/crates/try.sh
