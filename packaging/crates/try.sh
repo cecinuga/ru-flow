@@ -1,7 +1,8 @@
 #!/bin/bash
-# Packages the three crates that are published on crates.io, looks at what is in them, and uses
-# them like somebody who has never seen this repository: a new project that depends only on
-# ruflow-client logs a run to a database file and to a server, and reads it back.
+# Packages the crates that are published on crates.io, builds each of them from its package, and
+# looks at what is in them. Then uses them like somebody who has never seen this repository: a new
+# project that depends only on ruflow-client logs a run to a database file and to a server, and
+# reads it back.
 # Uploads nothing. Needs cargo and the crates.io index, on Linux.
 #
 #   packaging/crates/try.sh
@@ -53,12 +54,13 @@ export CARGO_TARGET_DIR=$work/target
 export CARGO_TERM_COLOR=never
 
 echo "--- The packages of version $version"
-# Stops at a dependency without a version, and at one that is neither here nor on crates.io.
-# Doesn't build them, because the project below does. Uncommitted changes are fine for a try.
-cargo package --locked --no-verify --allow-dirty -p ruflow-core -p ruflow-store -p ruflow-client
+# Stops at a dependency without a version, at one that is neither here nor on crates.io, and at a
+# crate that needs a file from outside its folder. Uncommitted changes are fine for a try. Uses the
+# repository's target folder, where the libraries are built already.
+cargo package --workspace --locked --allow-dirty --target-dir target
 mkdir "$packages"
-for crate in ruflow-core ruflow-store ruflow-client; do
-    tar -xzf "$CARGO_TARGET_DIR/package/$crate-$version.crate" -C "$packages"
+for crate in ruflow-core ruflow-store ruflow-client ruflow-server ruflow-ui ruflow; do
+    tar -xzf "target/package/$crate-$version.crate" -C "$packages"
     package=$packages/$crate-$version
     [ -s "$package/README.md" ] || fail "expected README.md in $crate, found: $(ls -m "$package")"
     grep -qx 'readme = "README.md"' "$package/Cargo.toml" ||
@@ -66,7 +68,7 @@ for crate in ruflow-core ruflow-store ruflow-client; do
     for file in LICENSE NOTICE; do
         cmp "$file" "$package/$file" || fail "expected the repository's $file in $crate"
     done
-    ok "$crate comes with README.md, LICENSE and NOTICE"
+    ok "$crate builds from its package, which has README.md, LICENSE and NOTICE"
 done
 
 for crate in ruflow-core ruflow-store; do

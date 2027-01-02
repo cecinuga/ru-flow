@@ -132,68 +132,38 @@ each package has `LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSES.txt`. The last on
 ## 4. Publish the crates on crates.io
 
 **Theory.** GitHub releases are for people who want the program. crates.io is for Rust
-developers: `cargo add ruflow-client` puts the client in their own project. The client uses
-`ruflow-store` and `ruflow-core`, so those two are published as well. The other three crates are
-only useful inside ru-flow. They say `publish = false`, so cargo refuses to upload them. Four
-rules shape everything:
+developers: `cargo add ruflow-client` puts the client in their own project, and
+`cargo install ruflow` builds the program from source. Both need the other crates, so all six are
+on crates.io. Four rules shape everything:
 
 * **It's permanent.** You can't delete or overwrite a version. `cargo yank` only stops new
-  projects from choosing it. Names are first come, first served.
+  projects from choosing it.
 * **A crate must stand on its own.** Cargo uploads one folder per crate, so nothing may point
   outside of it, and every `path = "..."` dependency also needs a `version`. That's why each crate
   has links to `LICENSE` and `NOTICE`: cargo replaces them with the real files. CI checks the
-  result with `packaging/crates/try.sh`.
+  result with `packaging/crates/try.sh`, which builds every crate from the files that would be
+  uploaded.
 * **Dependencies go first.** crates.io refuses a crate whose dependencies it doesn't know yet.
-  The order is `ruflow-core`, `ruflow-store`, `ruflow-client`. `cargo publish --workspace` works
-  it out.
+  `cargo publish` sorts the crates itself.
 * **The version is a promise.** `cargo update` takes a project from 0.2.0 to 0.2.1 without asking,
   but not to 0.3.0. So a change that can break somebody's code, such as a new method in a store
   trait or a new field in a type of `ruflow-core`, needs 0.3.0.
 
-**Practice, the first time.** The pipeline may only update crates that exist, so the
-first version goes up by hand, after its GitHub release. Until then, the pipeline uploads nothing
-and leaves a warning. Use Linux or macOS, because of the links.
+Version 0.1.0 of all six went up by hand on 2 January 2027, because the pipeline may only update
+crates that exist.
 
-1. Log in on [crates.io](https://crates.io) with GitHub, and confirm your email address under
-   [Account Settings](https://crates.io/settings/profile).
-2. Create a token under [API Tokens](https://crates.io/settings/tokens). Choose the scope
-   `publish-new` and the shortest expiration. Treat it like a password.
-3. Start from the released commit, and rehearse. The last command builds the three crates from
-   exactly the files that would be uploaded, but uploads nothing:
-
-   ```bash
-   git fetch --tags
-   git switch --detach v0.2
-   packaging/crates/try.sh
-   cargo publish --workspace --locked --dry-run
-   ```
-4. Publish. `cargo login` asks for the token, and `cargo logout` removes it from your computer:
-
-   ```bash
-   cargo login
-   cargo publish --workspace --locked
-   cargo logout
-   ```
-
-   If it stops halfway, upload the rest by name: `cargo publish --locked -p ruflow-store -p ruflow-client`.
-5. Delete the token on crates.io. You won't need it again.
-6. Check it like a user would, in an empty folder:
-
-   ```bash
-   cargo init --name try-ruflow
-   cargo add ruflow-client
-   cargo build
-   ```
-
-**From then on, without a token.** crates.io can trust the pipeline itself
+**Practice: let the pipeline do it, without a token.** crates.io can trust the pipeline itself
 ([Trusted Publishing](https://crates.io/docs/trusted-publishing)). GitHub signs a statement such as
 "this is `release.yml` in `cecinuga/ru-flow`", and crates.io answers with a token that lives for 30
-minutes and is stored nowhere. Switch it on once for each crate:
+minutes and is stored nowhere. Switch it on once for each crate, before you push the tag of 0.2.0:
 
 1. Open *Settings* of the crate, and click *Add* next to *Trusted Publishing*:
    [ruflow-core](https://crates.io/crates/ruflow-core/settings/new-trusted-publisher),
    [ruflow-store](https://crates.io/crates/ruflow-store/settings/new-trusted-publisher),
-   [ruflow-client](https://crates.io/crates/ruflow-client/settings/new-trusted-publisher).
+   [ruflow-client](https://crates.io/crates/ruflow-client/settings/new-trusted-publisher),
+   [ruflow-server](https://crates.io/crates/ruflow-server/settings/new-trusted-publisher),
+   [ruflow-ui](https://crates.io/crates/ruflow-ui/settings/new-trusted-publisher),
+   [ruflow](https://crates.io/crates/ruflow/settings/new-trusted-publisher).
 2. Fill in the form, and click *Add*:
 
    | Field | Value |
@@ -205,10 +175,26 @@ minutes and is stored nowhere. Switch it on once for each crate:
    | Environment name | leave it empty |
 3. Back in the settings, you can tick *Require trusted publishing for all new versions*. Then
    nobody can publish with a stolen token.
+4. Delete the token that you made for 0.1.0 under [API Tokens](https://crates.io/settings/tokens).
+   Nothing needs it anymore.
 
-From the next release, the job "Upload the crates to crates.io" does the rest. It skips every
-crate that already has this version, so you can re-run it after a problem. If crates.io refuses
-the upload, check the form above, for all three crates.
+From then on, the job "Upload the crates to crates.io" does the rest after each release. It skips
+every crate that already has this version, so you can re-run it after a problem. If crates.io
+refuses the upload, check the form above, for all six crates.
+
+**By hand, if the pipeline can't.** Use Linux or macOS, because of the links, and a new token with
+the scope `publish-update` and a short expiration. The rehearsal uploads nothing:
+
+```bash
+git fetch --tags
+git switch --detach v0.2
+cargo publish --workspace --locked --dry-run
+cargo login
+cargo publish --workspace --locked
+cargo logout
+```
+
+If it stops halfway, upload the rest by name, for example `cargo publish --locked -p ruflow-ui -p ruflow`.
 
 ## 5. Publish the snap
 

@@ -330,7 +330,7 @@ jobs:
         id: missing
         run: |
           crates=
-          for crate in ruflow-core ruflow-store ruflow-client; do
+          for crate in ruflow-core ruflow-store ruflow-client ruflow-server ruflow-ui ruflow; do
             status=$(curl -sS --retry 3 -o "$RUNNER_TEMP/index" -w '%{http_code}' "https://index.crates.io/ru/fl/$crate")
             case $status in
               200) grep -qF "\"vers\":\"$VERSION\"" "$RUNNER_TEMP/index" || crates="$crates -p $crate" ;;
