@@ -162,7 +162,8 @@ impl SqliteStore {
         default_artifact_root: &str,
         _options: StoreOptions,
     ) -> Result<Self> {
-        let path = sqlite_path_from_uri(uri)?;
+        // Absolute, so the store keeps using this file if the working folder changes later.
+        let path = std::path::absolute(sqlite_path_from_uri(uri)?)?;
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
                 std::fs::create_dir_all(parent)?;

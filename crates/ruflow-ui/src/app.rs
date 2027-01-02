@@ -203,6 +203,8 @@ struct Toast {
 pub struct App {
     pub client: MlflowClient,
     pub served: Option<SocketAddr>,
+    /// The code on the Settings page, built once instead of in every frame.
+    connect_code: String,
     pub worker: Worker<App>,
     pub route: Route,
     back: Vec<Route>,
@@ -240,9 +242,14 @@ impl App {
         theme::apply(&cc.egui_ctx, dark);
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let tour = crate::tour::Tour::from_env();
+        let connect_code = match served {
+            Some(a) => crate::snippets::connect(&format!("http://{a}")),
+            None => crate::snippets::connect(&client.tracking_uri),
+        };
         let mut app = App {
             client,
             served,
+            connect_code,
             worker: Worker::new(2, cc.egui_ctx.clone()),
             route: Route::Experiments,
             back: vec![],
@@ -697,7 +704,8 @@ impl App {
         ui.add_space(12.0);
         w::section(ui, "Tracking backend");
         w::about_row(ui, "Tracking URI", |ui| {
-            ui.monospace(&self.client.tracking_uri);
+            let uri = RichText::new(&self.client.tracking_uri).monospace();
+            ui.add(egui::Label::new(uri).wrap());
         });
         w::about_row(ui, "Mode", |ui| {
             ui.label(if self.client.is_remote() {
@@ -714,11 +722,7 @@ impl App {
         }
         ui.add_space(12.0);
         w::section(ui, "Log to this backend");
-        let uri = self
-            .served
-            .map(|a| format!("http://{a}"))
-            .unwrap_or_else(|| self.client.tracking_uri.clone());
-        w::code_block(ui, &crate::snippets::connect(&uri), 80.0);
+        w::code_block(ui, &self.connect_code, 80.0);
         ui.add_space(12.0);
         w::section(ui, "About");
         w::about_row(ui, "ru-flow", |ui| {
