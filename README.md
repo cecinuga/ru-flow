@@ -221,14 +221,29 @@ explains more. ru-flow has no login, so only open the port in a network that you
 
 ### From Rust
 
-```rust
-let client = ruflow_client::MlflowClient::new(None)?;   // MLFLOW_TRACKING_URI or sqlite:///mlflow.db
-let exp = client.get_or_create_experiment("demo")?;
-let run = client.start_run(&exp, Some("first-run"))?;
-run.log_param("lr", 0.01)?;
-run.log_metric("loss", 0.3, Some(1))?;
-run.end("FINISHED")?;                                    // or just drop it
+Add the client to your project. It works on its own: you don't need the `ruflow` program, and it
+also talks to the server of Python MLflow.
+
+```bash
+cargo add ruflow-client
 ```
+
+```rust
+use ruflow_client::{MlflowClient, Result};
+
+fn main() -> Result<()> {
+    let client = MlflowClient::new(None)?;               // MLFLOW_TRACKING_URI or sqlite:///mlflow.db
+    let exp = client.get_or_create_experiment("demo")?;
+    let run = client.start_run(&exp, Some("first-run"))?;
+    run.log_param("lr", 0.01)?;
+    run.log_metric("loss", 0.3, Some(1))?;
+    run.end("FINISHED")?;                                // or just drop it
+    Ok(())
+}
+```
+
+Its [README](crates/ruflow-client/README.md) says more, and the whole interface is on
+[docs.rs](https://docs.rs/ruflow-client).
 
 ### CLI
 

@@ -1,24 +1,61 @@
-//! ruflow-client: talk to an MLflow-compatible backend from Rust.
+//! Log machine learning runs from Rust, to an MLflow-compatible server or to a local database.
 //!
 //! One [`MlflowClient`] type covers both deployment shapes MLflow supports:
 //! * `http(s)://host:port` — a tracking server (ru-flow's or Python's), via [`RestStore`];
-//! * `sqlite:///path/to/mlflow.db` — direct database access, via `ruflow_store::SqliteStore`.
+//! * `sqlite:///path/to/mlflow.db` — direct database access, via [`SqliteStore`].
 //!
-//! Both are hidden behind the same `TrackingStore` / `RegistryStore` / `ArtifactRepo`
-//! traits, which is exactly what the desktop UI uses too.
+//! ```no_run
+//! use ruflow_client::{MlflowClient, Result};
+//!
+//! fn main() -> Result<()> {
+//!     let client = MlflowClient::new(Some("http://127.0.0.1:5000"))?;
+//!     let experiment = client.get_or_create_experiment("demo")?;
+//!     let run = client.start_run(&experiment, Some("first-run"))?;
+//!     run.log_param("lr", 0.01)?;
+//!     run.log_metric("loss", 0.3, Some(1))?;
+//!     run.end("FINISHED")?;
+//!     Ok(())
+//! }
+//! ```
+//!
+//! Both are hidden behind the same [`TrackingStore`], [`RegistryStore`] and [`ArtifactRepo`]
+//! traits, which is exactly what ru-flow's desktop app uses too. They can do more than the
+//! shortcuts of [`MlflowClient`] and [`ActiveRun`], such as searching runs:
+//!
+//! ```no_run
+//! use ruflow_client::ruflow_core::SearchRuns;
+//! # use ruflow_client::{MlflowClient, Result};
+//! # fn example(client: MlflowClient) -> Result<()> {
+//! let good = client.tracking.search_runs(&SearchRuns {
+//!     experiment_ids: vec!["0".into()],
+//!     filter: "metrics.loss < 0.5 and params.lr = '0.01'".into(),
+//!     ..Default::default()
+//! })?;
+//! for run in &good.items {
+//!     println!("{} {:?}", run.display_name(), run.metric("loss"));
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! Their types come from [`ruflow_core`], which this crate re-exports, so that your project
+//! needs no second dependency with a matching version.
+
+#![warn(missing_docs)]
 
 pub mod artifacts;
 pub mod rest;
 
 pub use artifacts::ClientArtifactRepo;
 pub use rest::RestStore;
-pub use ruflow_store::{DriveKind, MlflowSchema, Notice, NoticeKind, StoreOptions};
+/// The crate with the types, the errors and the store traits.
+pub use ruflow_core;
+pub use ruflow_core::{MlflowError, Result};
+pub use ruflow_store::{DriveKind, MlflowSchema, Notice, NoticeKind, SqliteStore, StoreOptions};
 
 use ruflow_core::entities::*;
-use ruflow_core::error::{MlflowError, Result};
 use ruflow_core::store::{ArtifactRepo, RegistryStore, TrackingStore};
 use ruflow_core::{tags, util};
-use ruflow_store::SqliteStore;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -42,10 +79,20 @@ fn absolute_uri(path: &Path, uri: &str) -> String {
     format!("sqlite:///{path}{settings}")
 }
 
+// Compiles the example in the README with the tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
+
+/// A connection to a tracking server or to a local database. Cloning it is cheap, and the
+/// clones share the connection.
 #[derive(Clone)]
 pub struct MlflowClient {
+    /// Experiments, runs, metrics, datasets, logged models and traces.
     pub tracking: Arc<dyn TrackingStore>,
+    /// Registered models and their versions.
     pub registry: Arc<dyn RegistryStore>,
+    /// The files of runs and models.
     pub artifacts: Arc<dyn ArtifactRepo>,
     /// The server as it was given, or the absolute address of the local database, so that it
     /// also works in a program that runs in another folder.
@@ -80,6 +127,8 @@ impl MlflowClient {
         }
     }
 
+    /// Connect to a server, such as `http://127.0.0.1:5000`. Nothing is sent yet, so a wrong
+    /// address shows up with the first request.
     pub fn remote(url: &str) -> Self {
         let rest = RestStore::new(url);
         MlflowClient {
@@ -112,6 +161,7 @@ impl MlflowClient {
         Ok(Self::from_sqlite(store, sqlite_uri))
     }
 
+    /// Use a database that is already open. `uri` is the address that it was opened with.
     pub fn from_sqlite(store: Arc<SqliteStore>, uri: &str) -> Self {
         // `mlflow-artifacts:/` roots: use MLFLOW_ARTIFACTS_DESTINATION, else ./mlartifacts next to the DB.
         let proxied = std::env::var_os("MLFLOW_ARTIFACTS_DESTINATION")
@@ -129,6 +179,7 @@ impl MlflowClient {
         }
     }
 
+    /// True for a server, false for a local database.
     pub fn is_remote(&self) -> bool {
         self.rest.is_some()
     }
@@ -169,6 +220,8 @@ impl MlflowClient {
         self.start_run_with(experiment_id, run_name, None, &[])
     }
 
+    /// [`start_run`](Self::start_run) inside a parent run and with more tags, which can also
+    /// replace the standard ones.
     pub fn start_run_with(
         &self,
         experiment_id: &str,
@@ -208,6 +261,7 @@ impl MlflowClient {
 
     // ---------------- artifacts ----------------
 
+    /// The address where a run keeps its artifacts.
     pub fn run_artifact_root(&self, run_id: &str) -> Result<String> {
         self.tracking
             .get_run(run_id)?
@@ -216,6 +270,8 @@ impl MlflowClient {
             .ok_or_else(|| MlflowError::internal(format!("Run '{run_id}' has no artifact URI")))
     }
 
+    /// The files and folders directly in the folder `path` of a run's artifacts, or in their
+    /// root. The paths in the answer start at the root.
     pub fn list_artifacts(&self, run_id: &str, path: Option<&str>) -> Result<Vec<FileInfo>> {
         let root = self.run_artifact_root(run_id)?;
         match self.artifacts.list(&root, path) {
@@ -227,6 +283,7 @@ impl MlflowClient {
         }
     }
 
+    /// Read one artifact of a run into memory.
     pub fn download_artifact(&self, run_id: &str, path: &str) -> Result<Vec<u8>> {
         let root = self.run_artifact_root(run_id)?;
         match self.artifacts.read(&root, path) {
@@ -288,25 +345,30 @@ impl MlflowClient {
 /// mirroring Python's `with mlflow.start_run():` block.
 pub struct ActiveRun {
     client: MlflowClient,
+    /// The run as it was when it started.
     pub info: RunInfo,
     ended: bool,
 }
 
 impl ActiveRun {
+    /// The id of the run.
     pub fn id(&self) -> &str {
         &self.info.run_id
     }
 
+    /// The address where the run keeps its artifacts.
     pub fn artifact_root(&self) -> &str {
         self.info.artifact_uri.as_deref().unwrap_or("")
     }
 
+    /// Log one parameter. Its value can't change afterwards.
     pub fn log_param(&self, key: &str, value: impl ToString) -> Result<()> {
         self.client
             .tracking
             .log_param(self.id(), &Param::new(key, value.to_string()))
     }
 
+    /// Log several parameters in one request.
     pub fn log_params<K: AsRef<str>, V: ToString>(
         &self,
         params: impl IntoIterator<Item = (K, V)>,
@@ -318,6 +380,7 @@ impl ActiveRun {
         self.client.tracking.log_batch(self.id(), &[], &ps, &[])
     }
 
+    /// Add a value to the history of a metric. Without a step, it's step 0.
     pub fn log_metric(&self, key: &str, value: f64, step: Option<i64>) -> Result<()> {
         self.client.tracking.log_metric(
             self.id(),
@@ -325,6 +388,7 @@ impl ActiveRun {
         )
     }
 
+    /// Log several metrics of the same step in one request.
     pub fn log_metrics<K: AsRef<str>>(
         &self,
         metrics: impl IntoIterator<Item = (K, f64)>,
@@ -338,32 +402,39 @@ impl ActiveRun {
         self.client.tracking.log_batch(self.id(), &ms, &[], &[])
     }
 
+    /// Set a tag, or replace its value.
     pub fn set_tag(&self, key: &str, value: impl ToString) -> Result<()> {
         self.client
             .tracking
             .set_tag(self.id(), &RunTag::new(key, value.to_string()))
     }
 
+    /// Set the description at the top of the run's page. It can contain Markdown.
     pub fn set_description(&self, text: &str) -> Result<()> {
         self.set_tag(tags::NOTE, text)
     }
 
+    /// Save `text` as the artifact `artifact_file`, such as `notes/readme.txt`.
     pub fn log_text(&self, text: &str, artifact_file: &str) -> Result<()> {
         self.client
             .artifacts
             .write(self.artifact_root(), artifact_file, text.as_bytes())
     }
 
+    /// Save `value` as the JSON artifact `artifact_file`.
     pub fn log_dict(&self, value: &serde_json::Value, artifact_file: &str) -> Result<()> {
         let s = serde_json::to_string_pretty(value)?;
         self.log_text(&s, artifact_file)
     }
 
+    /// Upload a local file, or everything in a local folder, into the folder `artifact_path`
+    /// of the artifacts, or into their root.
     pub fn log_artifact(&self, local: &Path, artifact_path: Option<&str>) -> Result<()> {
         self.client
             .log_artifacts_at(self.artifact_root(), local, artifact_path)
     }
 
+    /// Note that the run used a dataset. `context` says what for, such as `training`.
     pub fn log_input(&self, dataset: Dataset, context: Option<&str>) -> Result<()> {
         let tags = context
             .map(|c| {

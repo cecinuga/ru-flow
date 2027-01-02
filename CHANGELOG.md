@@ -25,6 +25,7 @@ first time. `SHA256SUMS` lets you check what you downloaded.
   the same file, create the database with `--mlflow-schema 3.18.2`.
 - A database of any other MLflow version opens read-only, and the app says what to do.
   `ruflow server` doesn't start with one.
+- The Rust client is a crate of its own: `cargo add ruflow-client`.
 
 ### Fixed
 

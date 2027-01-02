@@ -256,6 +256,7 @@ impl SqliteStore {
         Ok(store)
     }
 
+    /// The absolute path of the database file.
     pub fn path(&self) -> &Path {
         &self.pool.path
     }
@@ -286,6 +287,7 @@ impl SqliteStore {
         Ok(())
     }
 
+    /// Where new experiments keep their artifacts.
     pub fn default_artifact_root(&self) -> &str {
         &self.default_artifact_root
     }

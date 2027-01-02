@@ -3,7 +3,7 @@
 //! Logs one run to `MLFLOW_TRACKING_URI` (or `./mlflow.db`), exactly like the
 //! README snippet. Open it afterwards with `ruflow ui`.
 
-fn main() -> ruflow_core::error::Result<()> {
+fn main() -> ruflow_client::Result<()> {
     let client = ruflow_client::MlflowClient::new(None)?; // MLFLOW_TRACKING_URI or sqlite:///mlflow.db
     let exp = client.get_or_create_experiment("demo")?;
     let run = client.start_run(&exp, Some("first-run"))?;

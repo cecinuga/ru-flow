@@ -8,7 +8,9 @@ use std::str::FromStr;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum MlflowSchema {
+    /// MLflow 3.18.2. MLflow 3.19.0 converts such a database when it opens it.
     V3_18_2,
+    /// MLflow 3.19.0. MLflow 3.18.2 refuses such a database.
     #[default]
     V3_19_0,
 }
@@ -33,6 +35,7 @@ impl MlflowSchema {
         }
     }
 
+    /// The schema with this [`revision`](Self::revision), if ru-flow knows it.
     pub fn from_revision(revision: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|s| s.revision() == revision)
     }
@@ -71,9 +74,11 @@ impl FromStr for MlflowSchema {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DriveKind {
+    /// In or on this computer.
     Local,
     /// Shared between computers, or reached through a network protocol.
     Network,
+    /// The operating system doesn't say. ru-flow is as careful as with a network drive.
     Unknown,
 }
 
@@ -88,17 +93,20 @@ pub struct StoreOptions {
 }
 
 impl StoreOptions {
+    /// Set the schema of a database that doesn't exist yet.
     pub fn new_db_schema(mut self, schema: MlflowSchema) -> Self {
         self.new_db_schema = schema;
         self
     }
 
+    /// Say what kind of drive holds the file, instead of asking the operating system.
     pub fn drive(mut self, drive: DriveKind) -> Self {
         self.drive = Some(drive);
         self
     }
 }
 
+/// What a [`Notice`] is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum NoticeKind {
@@ -113,11 +121,14 @@ pub enum NoticeKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Notice {
+    /// What it is about, for programs.
     pub kind: NoticeKind,
+    /// What was found and what to do, for people.
     pub message: String,
 }
 
 impl Notice {
+    /// A notice with this text.
     pub fn new(kind: NoticeKind, message: impl Into<String>) -> Self {
         Notice {
             kind,

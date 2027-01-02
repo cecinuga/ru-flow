@@ -4,7 +4,7 @@ An independent, MLflow-compatible experiment tracker written in Rust. Tracking s
 model registry, traces, a native desktop app and a command line, all in one program.
 
 ```bash
-cargo install ruflow --locked
+cargo install --git https://github.com/cecinuga/ru-flow --locked ruflow
 ```
 
 ```bash
@@ -14,7 +14,7 @@ ruflow server --port 5000    # a tracking server for the Python `mlflow` client
 
 To install it without Rust, get the Windows installer, the Mac app or the `.deb` for Ubuntu
 and Debian from the [latest release](https://github.com/cecinuga/ru-flow/releases/latest).
-Without the desktop app: `cargo install ruflow --locked --no-default-features`.
+Add `--no-default-features` to leave out the desktop app.
 
 Screenshots, documentation and source: <https://github.com/cecinuga/ru-flow>
 

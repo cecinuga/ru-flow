@@ -1,7 +1,7 @@
 # Builds the downloads, installs them on every supported system, and publishes them.
 #
 # * On a tag (v0.1, v0.2.1...): everything, ending with a public GitHub release and
-#   the upload to the Snap Store.
+#   the uploads to the Snap Store and to crates.io.
 # * On a pull request that touches the packaging: everything except the publishing,
 #   so a broken package shows up before the tag, not after.
 #
@@ -311,3 +311,52 @@ jobs:
           fi
           sudo snap install snapcraft --classic
           snapcraft upload --release=stable ruflow_*.snap
+
+  crates:
+    name: Upload the crates to crates.io
+    needs: [version, publish] # so it also only runs on tags
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # proves to crates.io which repository and workflow this is
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find the crates that don't have this version yet
+        id: missing
+        run: |
+          crates=
+          for crate in ruflow-core ruflow-store ruflow-client; do
+            status=$(curl -sS --retry 3 -o "$RUNNER_TEMP/index" -w '%{http_code}' "https://index.crates.io/ru/fl/$crate")
+            case $status in
+              200) grep -qF "\"vers\":\"$VERSION\"" "$RUNNER_TEMP/index" || crates="$crates -p $crate" ;;
+              404)
+                echo "::warning::The crates were not uploaded: $crate is not on crates.io yet, and its first version has to be uploaded by hand. See docs/RELEASING.md, section 4."
+                exit 0
+                ;;
+              *)
+                echo "::error::crates.io answered $status for $crate."
+                exit 1
+                ;;
+            esac
+          done
+          echo "crates=$crates" >> "$GITHUB_OUTPUT"
+      - name: Install Rust
+        if: steps.missing.outputs.crates != ''
+        run: |
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        if: steps.missing.outputs.crates != ''
+        id: auth
+      # Without building them: CI already did, and here every build script of every
+      # dependency could read the token.
+      - name: Upload
+        if: steps.missing.outputs.crates != ''
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked --no-verify ${{ steps.missing.outputs.crates }}
