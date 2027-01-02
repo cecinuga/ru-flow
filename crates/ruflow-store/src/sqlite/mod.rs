@@ -8,29 +8,35 @@
 //!
 //! ## Concurrency model
 //! SQLite allows many readers and one writer. We enable WAL mode so readers
-//! never block the writer, keep a tiny pool of connections (no connection is
-//! opened until needed), and run every mutation inside one transaction. All
-//! the work is synchronous; the HTTP server calls it from a blocking thread.
+//! never block the writer (but not on a network drive, see `journal`), keep a
+//! tiny pool of connections (no connection is opened until needed), and run
+//! every mutation inside one transaction. All the work is synchronous; the
+//! HTTP server calls it from a blocking thread.
 
 mod gc;
+mod journal;
 mod logged_models;
 mod registry;
 mod search_sql;
 mod traces;
 mod tracking;
 
-use crate::options::{MlflowSchema, Notice, NoticeKind, StoreOptions};
+use crate::drive::drive_kind;
+use crate::options::{DriveKind, MlflowSchema, Notice, NoticeKind, StoreOptions};
 use ruflow_core::error::{ErrorCode, MlflowError, Result};
-use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const SCHEMA_3_18_2: &str = include_str!("../sql/schema_mlflow_3_18_2.sql");
 /// Runs after [`SCHEMA_3_18_2`].
 const CHANGES_3_19_0: &str = include_str!("../sql/changes_mlflow_3_19_0.sql");
 pub const DEFAULT_WORKSPACE: &str = "default";
+
+/// How long to wait for another program, like MLflow.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Convert rusqlite errors into MLflow errors.
 pub(crate) trait DbExt<T> {
@@ -54,9 +60,10 @@ impl<T> DbExt<T> for rusqlite::Result<T> {
 /// A minimal connection pool: idle connections are kept in a stack.
 struct Pool {
     path: PathBuf,
+    drive: DriveKind,
+    read_only: bool,
     idle: Mutex<Vec<Connection>>,
     max_idle: usize,
-    read_only: bool,
 }
 
 pub(crate) struct Conn<'a> {
@@ -88,9 +95,17 @@ impl Drop for Conn<'_> {
     }
 }
 
-impl Pool {
-    /// Leaves the file as it is. [`set_access`](Self::set_access) has to follow.
-    fn open_conn(path: &Path) -> Result<Connection> {
+/// Connect to the database, and prepare the connection with `prepare`.
+///
+/// On a drive that may be a network drive, SQLite itself doesn't wait for other programs
+/// while it prepares (see [`journal`]), so this tries again with a new connection.
+fn connect<T>(
+    path: &Path,
+    drive: DriveKind,
+    prepare: impl Fn(&Connection) -> rusqlite::Result<T>,
+) -> Result<(Connection, T)> {
+    let give_up = Instant::now() + BUSY_TIMEOUT;
+    loop {
         let conn = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_WRITE
@@ -98,43 +113,49 @@ impl Pool {
                 | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .db()?;
-        // Same pragmas MLflow sets (foreign keys, busy timeout, case-sensitive LIKE),
-        // plus a small page cache.
+        // Same settings as MLflow (foreign keys, busy timeout, case-sensitive LIKE), plus
+        // where temporary tables go. None of them reads the file.
+        conn.busy_timeout(BUSY_TIMEOUT).db()?;
         conn.execute_batch(
             "PRAGMA foreign_keys = ON;
-             PRAGMA busy_timeout = 20000;
              PRAGMA case_sensitive_like = true;
-             PRAGMA synchronous = NORMAL;
-             PRAGMA cache_size = -2000;
              PRAGMA temp_store = MEMORY;",
         )
         .db()?;
-        Ok(conn)
-    }
-
-    /// Separate from [`open_conn`](Self::open_conn), because the journal mode is stored in
-    /// the file, and the file of an unknown database must not change.
-    fn set_access(conn: &Connection, read_only: bool) -> Result<()> {
-        if read_only {
-            // Closing the last connection would move a leftover `-wal` file into the database.
-            conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
-                .db()?;
-            conn.execute_batch("PRAGMA query_only = ON;").db()
-        } else {
-            // WAL for reader/writer concurrency.
-            conn.execute_batch("PRAGMA journal_mode = WAL;").db()
+        match prepare(&conn) {
+            Ok(value) => return Ok((conn, value)),
+            Err(e) if drive != DriveKind::Local && journal::is_busy(&e) => {}
+            Err(e) => return Err(e).db(),
         }
+        // Close it: it may keep a lock that stops the other program.
+        drop(conn);
+        if Instant::now() >= give_up {
+            return Err(journal::busy_error(path));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+impl Pool {
+    fn open_conn(&self) -> Result<Connection> {
+        let (conn, ()) = connect(&self.path, self.drive, |c| {
+            if self.read_only {
+                journal::keep_file(c)?;
+                c.execute_batch("PRAGMA query_only = ON;")?;
+            } else {
+                journal::set_mode(c, self.drive)?;
+            }
+            // A small page cache. This reads the file, so the journal mode comes first.
+            c.execute_batch("PRAGMA cache_size = -2000;")
+        })?;
+        Ok(conn)
     }
 
     fn get(&self) -> Result<Conn<'_>> {
         let c = self.idle.lock().unwrap().pop();
         let conn = match c {
             Some(c) => c,
-            None => {
-                let c = Self::open_conn(&self.path)?;
-                Self::set_access(&c, self.read_only)?;
-                c
-            }
+            None => self.open_conn()?,
         };
         Ok(Conn {
             pool: self,
@@ -193,8 +214,14 @@ impl SqliteStore {
                 std::fs::create_dir_all(parent)?;
             }
         }
-        let conn = Pool::open_conn(&path)?;
-        let (exists, revision) = read_revision(&conn)?;
+        let drive = options.drive.unwrap_or_else(|| drive_kind(&path));
+        // The version comes first: the journal mode is stored in the file, and the file of an
+        // unknown database must not change.
+        let (_, (exists, revision)) = connect(&path, drive, |c| {
+            journal::keep_file(c)?;
+            journal::peek(c, drive)?;
+            read_revision(c)
+        })?;
         let schema = match &revision {
             _ if !exists => Some(options.new_db_schema),
             Some(r) => MlflowSchema::from_revision(r),
@@ -204,19 +231,22 @@ impl SqliteStore {
         if schema.is_none() {
             notices.push(unknown_schema_notice(revision.as_deref(), &path));
         }
-        Pool::set_access(&conn, schema.is_none())?;
+        notices.extend(journal::drive_notice(&path, drive));
         let store = SqliteStore {
             pool: Pool {
                 path,
-                idle: Mutex::new(vec![conn]),
-                max_idle: 4,
+                drive,
                 read_only: schema.is_none(),
+                idle: Mutex::new(Vec::new()),
+                max_idle: 4,
             },
             default_artifact_root: default_artifact_root.trim_end_matches('/').to_string(),
             workspace: DEFAULT_WORKSPACE.to_string(),
             schema,
             notices,
         };
+        // Also sets the journal mode now, so that a problem with it shows up here.
+        drop(store.conn()?);
         if !exists {
             store.create_schema(options.new_db_schema)?;
         }
@@ -317,23 +347,18 @@ impl SqliteStore {
 }
 
 /// Whether MLflow's tables exist, and the revision that `alembic_version` holds.
-fn read_revision(c: &Connection) -> Result<(bool, Option<String>)> {
-    let mut st = c
-        .prepare(
-            "SELECT name FROM sqlite_master
-             WHERE type = 'table' AND name IN ('experiments', 'alembic_version')",
-        )
-        .db()?;
+fn read_revision(c: &Connection) -> rusqlite::Result<(bool, Option<String>)> {
+    let mut st = c.prepare(
+        "SELECT name FROM sqlite_master
+         WHERE type = 'table' AND name IN ('experiments', 'alembic_version')",
+    )?;
     let tables: Vec<String> = st
-        .query_map([], |r| r.get(0))
-        .db()?
-        .collect::<rusqlite::Result<_>>()
-        .db()?;
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
     let has = |name: &str| tables.iter().any(|t| t == name);
     let revision = if has("alembic_version") {
         c.query_row("SELECT version_num FROM alembic_version", [], |r| r.get(0))
-            .optional()
-            .db()?
+            .optional()?
     } else {
         None
     };

@@ -26,6 +26,8 @@ Choose *More info*, then *Run anyway*. `SHA256SUMS` lets you check what you down
 
 - The Python code that the app offers to copy now has the full path of the database, so it
   works from any folder. Before, it could log to a new, empty database without an error.
+- A database on a network drive no longer uses SQLite's WAL mode, which isn't safe there, and
+  ru-flow warns about it. For a team, run `ruflow server` on the computer that has the file.
 
 ru-flow is not affiliated with the MLflow project, the Linux Foundation or Databricks.
 

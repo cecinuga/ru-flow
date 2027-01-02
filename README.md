@@ -179,6 +179,22 @@ with mlflow.start_run():
 Want the UI and a server for your training scripts at the same time?
 `ruflow ui --serve-port 5000` starts both in one process.
 
+### A team with one database
+
+Run the server on the computer that has the database file, and let the others connect to it:
+
+```bash
+ruflow server --host 0.0.0.0 --port 5000             # on the computer that has mlflow.db
+ruflow ui --tracking-uri http://that-computer:5000   # on everybody else's
+```
+
+Don't put the file on a network drive for everybody to open. SQLite is fastest in WAL mode, where
+all programs share a piece of memory, and two computers can't do that. Its classic mode needs file
+locks instead, and some network drives get them wrong, which can damage the file. If ru-flow finds
+the file on a network drive, it uses the classic mode and warns you.
+[The guide](docs/ARCHITECTURE.md#a-database-on-a-network-drive-send-the-questions-not-the-file)
+explains more. ru-flow has no login, so only open the port in a network that you trust.
+
 ### From Rust
 
 ```rust
