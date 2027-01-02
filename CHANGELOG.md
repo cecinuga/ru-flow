@@ -2,6 +2,15 @@
 
 The release workflow publishes the section of a version as its release notes.
 
+## Unreleased
+
+### New
+
+- **Judges (scorers).** `make_judge(...).register()` and the other scorers of `mlflow.genai` now
+  work against ru-flow: versions, tags, listing and deleting. The app shows them in GenAI mode, on
+  the page *Judges*. They run in your Python process, as before; ru-flow stores them and never runs
+  their code. Tags need a database with the schema of MLflow 3.19.0.
+
 ## 0.2.0
 
 ru-flow 0.2 runs on the Mac and works with the databases of MLflow 3.19.0. It also takes

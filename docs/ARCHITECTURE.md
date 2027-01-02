@@ -187,8 +187,9 @@ the alembic revision in the table `alembic_version` says which one a file has:
 | 3.18.2 | `f4a9b2c7d1e6` | |
 | 3.19.0 | `a8f7c2d654e9` | column `endpoints.exclude_content`, table `scorer_tags` |
 
-ru-flow touches neither of the two additions, so the same queries work on both, and a file
-keeps the schema it came with. Only a *new* database needs a choice
+ru-flow uses only one of the two additions, the tags of scorers. On a 3.18.2 file, scorers work
+without them, and setting one is refused with the reason. All other queries are the same for both,
+and a file keeps the schema it came with. Only a *new* database needs a choice
 (`--mlflow-schema`, `RUFLOW_MLFLOW_SCHEMA`). The default is 3.19.0. The older one matters to
 people who also open the file with MLflow itself: MLflow 3.18.2 refuses a 3.19.0 database,
 MLflow 3.19.0 upgrades a 3.18.2 one in place without asking, and 3.19.0 needs
@@ -312,6 +313,11 @@ CPU: nothing polls and nothing wakes up.
   `/api/2.0/mlflow` and `/ajax-api/2.0/mlflow` (and the v3 trace routes). The
   71 handlers are plain functions `fn(&AppState, &Req) -> Result<Value>`. They are
   easy to read and easy to test.
+* `crates/ruflow-server/src/scorers.rs`: the eight calls for scorers (judges), under
+  `/api/3.0/mlflow/scorers`. MLflow checks the types of their parameters more strictly, so they
+  read a request in their own way. What a scorer may contain is checked in
+  `crates/ruflow-core/src/scorers.rs`. Its JSON is stored as text, and only the model is ever
+  changed in it: an endpoint of MLflow's AI Gateway is stored by id and shown by name.
 * `crates/ruflow-server/src/req.rs`: one request type that reads GET query
   strings (including repeated keys like `experiment_ids=1&experiment_ids=2`) and
   JSON bodies the same way, like MLflow's `_get_request_message`.
@@ -448,7 +454,7 @@ Claiming "same API" is cheap. Here's how it was checked:
    logged to `ruflow server`.
 4. **Rust client against Python server.** `MlflowClient` and the `ruflow` CLI
    talked to a real Python `mlflow server`, including artifacts.
-5. **UI tour.** `RUFLOW_TOUR=<dir> ruflow ui` walks 13 screens and saves a
+5. **UI tour.** `RUFLOW_TOUR=<dir> ruflow ui` walks 15 screens and saves a
    screenshot of each (`crates/ruflow-ui/src/tour.rs`). That's how the
    screenshots in the README were made, and it's a cheap visual regression check.
 
@@ -525,7 +531,7 @@ Then leave it alone for a minute and check that CPU time hasn't moved.
 * **Local and proxied artifacts only.** S3/GCS/Azure are each an
   `ArtifactRepo` implementation away. The trait is in `ruflow-core/src/store.rs`.
 * **Not ported:** model flavors / autolog / evaluate (they live in Python and
-  keep working against ru-flow), the GenAI evaluation stack (judges, scorers,
-  evaluation datasets, assessment writes, issue detection, review queues), the AI
-  Gateway, auth, workspaces, Projects, `db upgrade`, and a few UI views (contour
+  keep working against ru-flow), the GenAI evaluation stack except for storing
+  judges (automatic evaluation, evaluation datasets, assessment writes, issue
+  detection, review queues), the AI Gateway, auth, workspaces, Projects, `db upgrade`, and a few UI views (contour
   plot, run grouping, saved chart configs). See the README for the full list.

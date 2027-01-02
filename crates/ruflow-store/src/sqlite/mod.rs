@@ -17,6 +17,7 @@ mod gc;
 mod journal;
 mod logged_models;
 mod registry;
+mod scorers;
 mod search_sql;
 mod traces;
 mod tracking;

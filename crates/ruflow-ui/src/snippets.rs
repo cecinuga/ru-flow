@@ -13,6 +13,14 @@ pub fn new_run(uri: &str, experiment_id: &str) -> String {
     )
 }
 
+/// Python code that registers a judge in the experiment.
+pub fn judge(uri: &str, experiment_id: &str) -> String {
+    let uri = escape(uri);
+    format!(
+        "import mlflow\nfrom mlflow.genai.judges import make_judge\n\nmlflow.set_tracking_uri(\"{uri}\")\nmlflow.set_experiment(experiment_id=\"{experiment_id}\")\n\nmake_judge(\n    name=\"correct\",\n    instructions=\"Is {{{{ outputs }}}} a correct answer to {{{{ inputs }}}}?\",\n    model=\"openai:/gpt-4.1-mini\",\n).register()"
+    )
+}
+
 /// Python code that connects to the database or server.
 pub fn connect(uri: &str) -> String {
     let uri = escape(uri);

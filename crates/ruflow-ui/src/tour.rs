@@ -1,8 +1,8 @@
 //! Self-driving screenshot tour (`RUFLOW_TOUR=<dir>`), used to check the UI headlessly
 //! (e.g. under Xvfb in CI): visits every page, waits for data, saves PNGs, exits.
 
-use crate::app::{App, Route, RunTab};
-use crate::pages::{artifacts, runs, traces};
+use crate::app::{App, Mode, Route, RunTab};
+use crate::pages::{artifacts, judges, runs, traces};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -200,6 +200,24 @@ fn steps() -> Vec<Step> {
                         run: r,
                         tab: RunTab::Overview,
                     })
+                }
+            },
+        },
+        Step {
+            shot: Some("14-judges"),
+            action: |a, _| {
+                a.mode = Mode::GenAi;
+                if let Some(e) = exp_id(a) {
+                    a.go(Route::Judges { exp: e })
+                }
+            },
+        },
+        Step {
+            shot: Some("15-judge"),
+            action: |a, _| {
+                let list = a.judges.list.ready().cloned().unwrap_or_default();
+                if let Some(j) = list.judges.first() {
+                    judges::open(a, &j.s.scorer_name)
                 }
             },
         },

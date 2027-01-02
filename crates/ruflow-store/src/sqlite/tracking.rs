@@ -13,7 +13,7 @@ use ruflow_core::util::{new_id, now_ms, random_run_name};
 use ruflow_core::{tags as T, validation as V};
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Max ids per `IN (...)` list (SQLite's default variable limit is 32766; stay far below).
 const CHUNK: usize = 500;
@@ -99,7 +99,7 @@ impl SqliteStore {
         Ok(())
     }
 
-    fn check_experiment_active(exp: &Experiment) -> Result<()> {
+    pub(crate) fn check_experiment_active(exp: &Experiment) -> Result<()> {
         if exp.lifecycle_stage != LIFECYCLE_ACTIVE {
             return Err(MlflowError::invalid(format!(
                 "The experiment {} must be in the 'active' state. Current state is {}.",
@@ -1285,5 +1285,55 @@ impl TrackingStore for SqliteStore {
     }
     fn link_traces_to_run(&self, trace_ids: &[String], run_id: &str) -> Result<()> {
         self.tr_link_to_run(trace_ids, run_id)
+    }
+
+    fn register_scorer(
+        &self,
+        experiment_id: &str,
+        name: &str,
+        serialized_scorer: &str,
+    ) -> Result<ScorerVersion> {
+        self.sc_register(experiment_id, name, serialized_scorer)
+    }
+    fn list_scorers(&self, scope: &ScorerScope) -> Result<Vec<ScorerVersion>> {
+        self.sc_list(scope)
+    }
+    fn list_scorer_versions(&self, experiment_id: &str, name: &str) -> Result<Vec<ScorerVersion>> {
+        self.sc_versions(experiment_id, name)
+    }
+    fn get_scorer(
+        &self,
+        experiment_id: &str,
+        name: &str,
+        version: Option<i64>,
+    ) -> Result<ScorerVersion> {
+        self.sc_get(experiment_id, name, version)
+    }
+    fn delete_scorer(&self, experiment_id: &str, name: &str, version: Option<i64>) -> Result<()> {
+        self.sc_delete(experiment_id, name, version)
+    }
+    fn update_scorer_tags(
+        &self,
+        experiment_id: &str,
+        name: &str,
+        tags: &BTreeMap<String, String>,
+        delete_keys: &[String],
+    ) -> Result<()> {
+        self.sc_update_tags(experiment_id, name, tags, delete_keys)
+    }
+    fn get_online_scoring_configs(
+        &self,
+        scorer_ids: &[String],
+    ) -> Result<Vec<OnlineScoringConfig>> {
+        self.sc_online_configs(scorer_ids)
+    }
+    fn set_online_scoring_config(
+        &self,
+        experiment_id: &str,
+        name: &str,
+        sample_rate: f64,
+        filter_string: Option<&str>,
+    ) -> Result<OnlineScoringConfig> {
+        self.sc_set_online(experiment_id, name, sample_rate, filter_string)
     }
 }

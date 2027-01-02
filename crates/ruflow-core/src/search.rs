@@ -1,4 +1,4 @@
-// Contains material from MLflow 3.18.2, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
+// Contains material from MLflow 3.18.2 and 3.19.0, Copyright 2018 Databricks, Inc., licensed under Apache-2.0.
 // Changed for ru-flow: see NOTICE at the root of the repository.
 
 //! MLflow's search mini-language: filters, `order_by` clauses and page tokens.
@@ -344,7 +344,10 @@ pub struct RawClause {
 
 /// Parse `a op b AND c op d ...`. OR is rejected like in MLflow.
 pub fn parse_raw(filter: &str) -> Result<Vec<RawClause>> {
-    let toks = lex(filter)?;
+    parse_tokens(filter, &lex(filter)?)
+}
+
+fn parse_tokens(filter: &str, toks: &[Tok]) -> Result<Vec<RawClause>> {
     let mut out = Vec::new();
     let mut i = 0;
     let err = |m: &str| MlflowError::invalid(format!("Error on parsing filter '{filter}': {m}"));
@@ -580,6 +583,125 @@ pub fn parse_run_filter(filter: &str) -> Result<Vec<Clause>> {
     }
     Ok(out)
 }
+
+/// Check a trace filter that is stored for later, with the rules MLflow has at that point.
+pub fn validate_trace_filter(filter: &str) -> Result<()> {
+    let bad = || MlflowError::invalid(format!("Invalid clause(s) in filter string: '{filter}'"));
+    let mut toks = lex(filter).map_err(|_| bad())?;
+    for t in &mut toks {
+        // ru-flow can't search with RLIKE, but the filter is valid in MLflow.
+        if matches!(t, Tok::Ident { prefix: None, key } if key.eq_ignore_ascii_case("rlike")) {
+            *t = Tok::Op(Op::Like);
+        }
+    }
+    let unquoted = toks.windows(2).any(|w| {
+        matches!(
+            w,
+            [Tok::Op(_), Tok::Ident { .. }] | [Tok::LParen | Tok::Comma, Tok::Num(_)]
+        )
+    });
+    if toks.is_empty() && !filter.is_empty() {
+        return Err(bad());
+    }
+    if unquoted {
+        return Err(MlflowError::invalid(format!(
+            "Expected quoted string values, use either single or double quotes: '{filter}'"
+        )));
+    }
+    for c in parse_tokens(filter, &toks).map_err(|_| bad())? {
+        check_trace_clause(&c)?;
+    }
+    Ok(())
+}
+
+fn check_trace_clause(c: &RawClause) -> Result<()> {
+    let key = c.key.as_str();
+    let refuse = |what: &str| {
+        Err(MlflowError::invalid(format!(
+            "Invalid value or comparator for '{key}' in filter string. Expected {what}."
+        )))
+    };
+    let is_num = matches!(c.value, Value::Num(_));
+    let is_list = matches!(c.value, Value::List(_));
+    if c.value == Value::List(vec![]) {
+        return refuse("at least one value in the list");
+    }
+    match c.prefix.as_deref().unwrap_or("attribute") {
+        "attribute" | "attributes" | "trace" => {
+            let numeric = TRACE_NUMERIC_ATTRS.contains(&key);
+            let listable = TRACE_LIST_ATTRS.contains(&key);
+            if !numeric && !listable && !["prompt", "text"].contains(&key) {
+                return Err(MlflowError::invalid(format!(
+                    "Invalid attribute key '{key}' specified. Valid keys are '{:?}'",
+                    [TRACE_LIST_ATTRS, TRACE_NUMERIC_ATTRS, &["prompt", "text"]].concat()
+                )));
+            }
+            if is_num && !numeric {
+                return refuse("a quoted string value");
+            }
+            if is_list && !listable {
+                return refuse("a single value");
+            }
+        }
+        "tag" | "tags" if is_list => {
+            if !key.eq_ignore_ascii_case("name") && key != crate::tags::TRACE_NAME {
+                return refuse("a single value");
+            }
+        }
+        "tag" | "tags" if is_num => return refuse("a quoted string value"),
+        "tag" | "tags" => {}
+        "metadata" | "request_metadata" | "issue" => {
+            if is_num || is_list {
+                return refuse("a quoted string value");
+            }
+        }
+        "span" => {
+            let pattern = matches!(c.op, Op::Like | Op::ILike);
+            let known = ["name", "type", "status"].contains(&key)
+                || pattern && key == "content"
+                || pattern
+                    && key
+                        .strip_prefix("attributes.")
+                        .is_some_and(|k| !k.is_empty());
+            let compares = matches!(c.op, Op::Eq | Op::Ne | Op::In | Op::NotIn) || pattern;
+            if c.value != Value::Null && (is_num || !known || !compares) {
+                return refuse(
+                    "span.name, span.type or span.status with a quoted string, or \
+                     span.content or span.attributes.<key> with LIKE or ILIKE",
+                );
+            }
+        }
+        "feedback" | "expectation" => {
+            let ordered = matches!(c.op, Op::Lt | Op::Le | Op::Gt | Op::Ge);
+            if is_list || c.value != Value::Null && is_num != ordered {
+                return refuse("a number after <, <=, > and >=, else a quoted string value");
+            }
+        }
+        other => {
+            return Err(MlflowError::invalid(format!(
+                "Invalid entity type '{other}'. Valid values are ['attribute', 'tag', \
+                 'metadata', 'span', 'feedback', 'expectation', 'issue']"
+            )))
+        }
+    }
+    Ok(())
+}
+
+const TRACE_LIST_ATTRS: &[&str] = &[
+    "name",
+    "status",
+    "request_id",
+    "run_id",
+    "client_request_id",
+];
+const TRACE_NUMERIC_ATTRS: &[&str] = &[
+    "timestamp",
+    "timestamp_ms",
+    "execution_time",
+    "execution_time_ms",
+    "end_time",
+    "end_time_ms",
+];
 
 /// Validate a `search_experiments` filter (attributes name/creation_time/last_update_time + tags).
 pub fn parse_experiment_filter(filter: &str) -> Result<Vec<Clause>> {

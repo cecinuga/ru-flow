@@ -302,6 +302,12 @@ them), **webhooks** with MLflow's HMAC-SHA256 signature.
 run), OTLP/HTTP `/v1/traces` ingestion (protobuf, like MLflow) so the
 standard OpenTelemetry exporter used by `mlflow.start_span` and autologging works unchanged.
 
+**Judges (scorers):** register, list, versions, get, delete and tags (tags need a database with
+the schema of MLflow 3.19.0), with MLflow's checks. `make_judge(...).register()` and the other scorers
+of `mlflow.genai` work unchanged, and run in your Python process. ru-flow never runs the code of
+a scorer. Like MLflow, `ruflow server` only stores scorers that contain code if
+`MLFLOW_SERVER_ENABLE_CUSTOM_SCORERS=true` is set.
+
 **Artifacts:** local artifact roots, the `mlflow-artifacts:/` proxy
 (upload/download/list/delete), `/get-artifact`.
 
@@ -310,7 +316,7 @@ filter, sort, column picker, nested runs, bulk delete/restore) and chart view;
 run page (overview, model metrics, system metrics, traces, artifacts with
 text/JSON/image preview); compare runs (parallel coordinates, scatter, box plot,
 diff tables); logged models; traces with span tree, timeline and
-inputs/outputs; model registry, model and version pages (aliases, stages,
+inputs/outputs; judges (versions, instructions, tags, delete); model registry, model and version pages (aliases, stages,
 schema from the `MLmodel` signature), prompts; GenAI/Model-training sidebar modes;
 dark (default) and light theme (`RUFLOW_THEME=light` starts in light mode).
 UI preferences (charts per row, drag-and-drop chart layout per experiment) are
@@ -330,9 +336,10 @@ own. None of them are faked; they are simply absent:
   autologging, `mlflow.evaluate`, system-metrics sampling, `mlflow models serve`.
   They keep working: they run in *your* Python process and talk to ru-flow over
   REST.
-* **GenAI evaluation stack**: LLM judges/scorers, evaluation datasets, assessment
-  write APIs (assessments are read and shown with traces), issue detection,
-  review queues, the AI Gateway.
+* **GenAI evaluation stack**: automatic evaluation (judges that the server runs on new
+  traces: the settings are shown, and turning them on is refused), creating judges in the
+  app, evaluation datasets, assessment write APIs (assessments are read and shown with
+  traces), issue detection, review queues, the AI Gateway.
 * **Other backends**: PostgreSQL/MySQL stores, the file store, S3/GCS/Azure/HDFS
   artifact stores, `mlflow db upgrade` (ru-flow never converts a database).
 * **Auth app, workspaces, MLflow Projects.**
